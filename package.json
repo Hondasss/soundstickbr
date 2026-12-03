@@ -1,0 +1,40 @@
+{
+  "name": "soundstick-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Estudio local para crear y enviar stickers con audio nativos de WhatsApp desde una cuenta normal",
+  "keywords": [
+    "whatsapp",
+    "stickers",
+    "sound-stickers",
+    "audio",
+    "webp",
+    "opus",
+    "baileys",
+    "ffmpeg"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "src/server.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RaymonDev/soundstick.git"
+  },
+  "homepage": "https://github.com/RaymonDev/soundstick#readme",
+  "bugs": {
+    "url": "https://github.com/RaymonDev/soundstick/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --import ./test/setup.js --test test/*.test.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.1",
+    "pino": "^9.7.0",
+    "protobufjs": "^7.6.6",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -1,0 +1,15 @@
+# Normalizar finales de línea en el repositorio
+* text=auto
+
+# Los lanzadores necesitan su final de línea nativo para funcionar
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh  text eol=lf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ogg binary
+*.mp4 binary

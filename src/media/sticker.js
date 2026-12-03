@@ -1,0 +1,425 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import { LIMITS } from '../config.js';
+import { runFfmpeg, probeMedia } from './ffmpeg.js';
+import { parseWebp, injectExifIntoWebp, buildAnimatedWebpFromStill } from './webp.js';
+
+const STICKER_SIZE = LIMITS.STICKER_SIZE;
+const SHORT_CLIP_SECONDS = 6;
+const DIRECT_ENCODE = Object.freeze({ fps: 15, quality: 55 });
+const FPS_LADDER = Object.freeze([15, 12, 10, 8, 6, 5]);
+const QUALITY_LADDER = Object.freeze([75, 60, 45, 32, 22, 14, 8, 4]);
+const QUALITY_FLOORS = Object.freeze([32, 14]);
+const COMPRESSION_LEVEL = 4;
+const BUDGET_RATIO = 0.94;
+const MAX_FULL_ENCODES = 4;
+const SAMPLE = Object.freeze({ windows: 3, windowSeconds: 1, fps: 10 });
+
+const CROP_ALIGN = Object.freeze({
+  center: '(iw-ow)/2:(ih-oh)/2',
+  cover: '(iw-ow)/2:(ih-oh)/2',
+  top: '(iw-ow)/2:0',
+  bottom: '(iw-ow)/2:ih-oh',
+  left: '0:(ih-oh)/2',
+  right: 'iw-ow:(ih-oh)/2'
+});
+
+/**
+ * Construye la cadena de filtros FFmpeg para llevar el video/imagen a 512x512 RGBA.
+ */
+export function buildVisualFilter({
+  fps = null,
+  fitMode = 'contain',
+  cropRect = null,
+  freezeExtraSec = 0
+} = {}) {
+  const parts = [];
+
+  if (fps) {
+    parts.push(`fps=${fps}`);
+  }
+
+  // Recorte manual normalizado (0..1) si el usuario eligió una región
+  if (
+    cropRect &&
+    Number.isFinite(cropRect.w) &&
+    Number.isFinite(cropRect.h) &&
+    cropRect.w > 0.05 &&
+    cropRect.h > 0.05
+  ) {
+    const x = Math.max(0, Math.min(0.95, Number(cropRect.x) || 0));
+    const y = Math.max(0, Math.min(0.95, Number(cropRect.y) || 0));
+    const w = Math.max(0.05, Math.min(1 - x, Number(cropRect.w)));
+    const h = Math.max(0.05, Math.min(1 - y, Number(cropRect.h)));
+    parts.push(
+      `crop=trunc(iw*${w.toFixed(4)}/2)*2:trunc(ih*${h.toFixed(4)}/2)*2:trunc(iw*${x.toFixed(4)}):trunc(ih*${y.toFixed(4)})`
+    );
+  }
+
+  const align = CROP_ALIGN[fitMode];
+  if (align) {
+    parts.push(
+      `scale=${STICKER_SIZE}:${STICKER_SIZE}:force_original_aspect_ratio=increase`,
+      `crop=${STICKER_SIZE}:${STICKER_SIZE}:${align}`,
+      'format=rgba'
+    );
+  } else {
+    parts.push(
+      `scale=${STICKER_SIZE}:${STICKER_SIZE}:force_original_aspect_ratio=decrease`,
+      'format=rgba',
+      `pad=${STICKER_SIZE}:${STICKER_SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`
+    );
+  }
+
+  if (freezeExtraSec > 0.05) {
+    parts.push(`tpad=stop_mode=clone:stop_duration=${freezeExtraSec.toFixed(3)}`);
+  }
+
+  return parts.join(',');
+}
+
+function sampleWindows(duration, count = SAMPLE.windows, windowSeconds = SAMPLE.windowSeconds) {
+  if (duration <= count * windowSeconds) return [{ start: 0, end: duration }];
+  return Array.from({ length: count }, (_, i) => {
+    const start = ((duration - windowSeconds) * (i + 0.5)) / count;
+    return { start, end: start + windowSeconds };
+  });
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await fn(items[idx]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker)
+  );
+  return results;
+}
+
+function planEncoding({ duration, bytesPerFrame, budgetBytes, maxFrames }) {
+  const allowedFps = FPS_LADDER.filter((fps) => fps * duration <= maxFrames);
+  const fpsOptions = allowedFps.length ? allowedFps : [FPS_LADDER[FPS_LADDER.length - 1]];
+  const qualities = QUALITY_LADDER.filter((q) => Number.isFinite(bytesPerFrame[q]));
+  const predict = (fps, q) => Math.round(bytesPerFrame[q] * fps * duration);
+
+  for (const floor of QUALITY_FLOORS) {
+    for (const fps of fpsOptions) {
+      for (const quality of qualities) {
+        if (quality < floor) break;
+        const predictedBytes = predict(fps, quality);
+        if (predictedBytes <= budgetBytes) {
+          return { fps, quality, predictedBytes, fitsBudget: true };
+        }
+      }
+    }
+  }
+
+  const fps = fpsOptions[fpsOptions.length - 1];
+  for (const quality of qualities) {
+    const predictedBytes = predict(fps, quality);
+    if (predictedBytes <= budgetBytes) {
+      return { fps, quality, predictedBytes, fitsBudget: true };
+    }
+  }
+  const quality = qualities[qualities.length - 1] ?? QUALITY_LADDER[QUALITY_LADDER.length - 1];
+  return { fps, quality, predictedBytes: predict(fps, quality), fitsBudget: false };
+}
+
+function lighterSetting({ fps, quality }) {
+  const lowerQuality = QUALITY_LADDER.find((q) => q < quality);
+  const lowerFps = FPS_LADDER.find((f) => f < fps);
+  if (lowerQuality !== undefined && quality > 14) return { fps, quality: lowerQuality };
+  if (lowerFps !== undefined) return { fps: lowerFps, quality };
+  if (lowerQuality !== undefined) return { fps, quality: lowerQuality };
+  return null;
+}
+
+async function encodeStillImageToAnimatedSticker(
+  inputPath,
+  outputWebpPath,
+  { fitMode, cropRect, durationMs, exifBuffer, maxBytes }
+) {
+  const tmpStill = `${outputWebpPath}.still.webp`;
+  const qualities = [88, 75, 60, 45, 30, 18];
+  const vf = buildVisualFilter({ fps: null, fitMode, cropRect });
+
+  try {
+    let bestBuf = null;
+    let bestQuality = qualities[0];
+
+    for (const q of qualities) {
+      bestQuality = q;
+      await runFfmpeg([
+        '-i', inputPath,
+        '-frames:v', '1',
+        '-vf', vf,
+        '-c:v', 'libwebp',
+        '-lossless', '0',
+        '-q:v', String(q),
+        '-compression_level', '5',
+        tmpStill
+      ]);
+
+      const stillBuf = fs.readFileSync(tmpStill);
+      const animBuf = buildAnimatedWebpFromStill(stillBuf, {
+        durationMs,
+        exifBuffer,
+        maxBytes
+      });
+      bestBuf = animBuf;
+      if (animBuf.length <= maxBytes) break;
+    }
+
+    fs.writeFileSync(outputWebpPath, bestBuf);
+    const info = parseWebp(bestBuf);
+
+    return {
+      webpPath: outputWebpPath,
+      sizeBytes: bestBuf.length,
+      width: info?.width || STICKER_SIZE,
+      height: info?.height || STICKER_SIZE,
+      animated: Boolean(info?.animated),
+      frames: info?.frames || 1,
+      duration: Number((info?.duration || durationMs / 1000).toFixed(3)),
+      fps: null,
+      quality: bestQuality,
+      sourceKind: 'image'
+    };
+  } finally {
+    fs.rmSync(tmpStill, { force: true });
+  }
+}
+
+/**
+ * Convierte imagen fija, GIF o video en un WebP animado 512x512 con EXIF de WhatsApp
+ * optimizado automáticamente para mantenerse por debajo de `maxBytes`.
+ */
+export async function encodeStickerVisual(
+  inputPath,
+  outputWebpPath,
+  {
+    startSec = 0,
+    durationSec = null,
+    audioDurationSec = null,
+    syncMode = 'keep', // 'keep' | 'loop' | 'freeze' | 'trim'
+    fitMode = 'contain',
+    cropRect = null,
+    exifBuffer = null,
+    maxBytes = LIMITS.DEFAULT_MAX_STICKER_BYTES,
+    maxFrames = LIMITS.MAX_FRAMES,
+    onProgress = null
+  } = {}
+) {
+  const report = (stage, extra) => {
+    if (typeof onProgress === 'function') onProgress(stage, extra);
+  };
+  const probe = await probeMedia(inputPath);
+  if (!probe.hasVideo) {
+    throw new Error('El archivo visual no contiene imagen ni video válido.');
+  }
+
+  const exifReserve = (exifBuffer ? exifBuffer.length : 0) + 1024;
+  const maxVisualBytes = Math.max(64 * 1024, maxBytes - exifReserve);
+
+  // Caso 1: Imagen fija -> WebP animado válido que dura lo mismo que el audio
+  if (probe.isStaticImage) {
+    const targetMs = Math.round(
+      Math.max(1, Math.min(LIMITS.MAX_DURATION_SECONDS, audioDurationSec || durationSec || 3)) * 1000
+    );
+    return encodeStillImageToAnimatedSticker(inputPath, outputWebpPath, {
+      fitMode,
+      cropRect,
+      durationMs: targetMs,
+      exifBuffer,
+      maxBytes
+    });
+  }
+
+  // Caso 2: Video o GIF / WebP animado
+  const sourceDur = probe.duration > 0 ? probe.duration : 3;
+  const safeStart = Math.max(0, Number(startSec) || 0);
+  const availDur = Math.max(0.25, sourceDur - safeStart);
+
+  let clipDur = durationSec && Number(durationSec) > 0
+    ? Math.min(Number(durationSec), availDur, LIMITS.MAX_DURATION_SECONDS)
+    : Math.min(availDur, LIMITS.DEFAULT_MAX_DURATION_SECONDS);
+
+  let targetDur = clipDur;
+  let loopInput = false;
+  let freezeExtraSec = 0;
+
+  if (audioDurationSec && audioDurationSec > 0) {
+    if (syncMode === 'loop') {
+      targetDur = Math.min(audioDurationSec, LIMITS.MAX_DURATION_SECONDS);
+      if (clipDur + 0.08 < targetDur) {
+        loopInput = true;
+      }
+    } else if (syncMode === 'freeze') {
+      targetDur = Math.min(audioDurationSec, LIMITS.MAX_DURATION_SECONDS);
+      if (clipDur + 0.08 < targetDur) {
+        freezeExtraSec = targetDur - clipDur;
+      }
+    } else if (syncMode === 'trim') {
+      targetDur = Math.min(clipDur, audioDurationSec, LIMITS.MAX_DURATION_SECONDS);
+    }
+  }
+  targetDur = Math.max(0.25, targetDur);
+
+  // Preparar fuente recortada si vamos a hacer loop sobre un sub-tramo específico
+  let effectiveInput = inputPath;
+  let effectiveStart = safeStart;
+  const tmpLoopSlice = `${outputWebpPath}.slice.mkv`;
+  let createdSlice = false;
+
+  try {
+    if (loopInput && (safeStart > 0.01 || clipDur < sourceDur - 0.1)) {
+      const sliceArgs = [];
+      if (safeStart > 0) sliceArgs.push('-ss', safeStart.toFixed(3));
+      sliceArgs.push(
+        '-t', clipDur.toFixed(3),
+        '-i', inputPath,
+        '-an',
+        '-c:v', 'ffv1',
+        tmpLoopSlice
+      );
+      await runFfmpeg(sliceArgs);
+      effectiveInput = tmpLoopSlice;
+      effectiveStart = 0;
+      createdSlice = true;
+    }
+
+    const encodePass = async (outPath, { fps, quality }) => {
+      const args = [];
+      if (loopInput) args.push('-stream_loop', '-1');
+      if (effectiveStart > 0) args.push('-ss', effectiveStart.toFixed(3));
+      args.push(
+        '-i', effectiveInput,
+        '-t', targetDur.toFixed(3),
+        '-an',
+        '-vf', buildVisualFilter({ fps, fitMode, cropRect, freezeExtraSec }),
+        '-c:v', 'libwebp',
+        '-lossless', '0',
+        '-q:v', String(quality),
+        '-compression_level', String(COMPRESSION_LEVEL),
+        '-loop', '0',
+        outPath
+      );
+      await runFfmpeg(args);
+      return fs.statSync(outPath).size;
+    };
+
+    let chosen = { fps: DIRECT_ENCODE.fps, quality: DIRECT_ENCODE.quality, bytes: Infinity };
+    let encodes = 0;
+
+    // Intento directo rápido para clips cortos (<= 6 s)
+    if (targetDur <= SHORT_CLIP_SECONDS && DIRECT_ENCODE.fps * targetDur <= maxFrames) {
+      encodes++;
+      const bytes = await encodePass(outputWebpPath, DIRECT_ENCODE);
+      chosen = { ...DIRECT_ENCODE, bytes };
+    }
+
+    // Si superó el presupuesto o es un clip largo, muestrear costo por cuadro y planificar
+    if (chosen.bytes > maxVisualBytes) {
+      report('visual-sample');
+      const samplePath = `${outputWebpPath}.sample.mkv`;
+      try {
+        const windows = sampleWindows(targetDur)
+          .map(({ start, end }) => `between(t,${start.toFixed(3)},${end.toFixed(3)})`)
+          .join('+');
+        const sampleArgs = [];
+        if (loopInput) sampleArgs.push('-stream_loop', '-1');
+        if (effectiveStart > 0) sampleArgs.push('-ss', effectiveStart.toFixed(3));
+        sampleArgs.push(
+          '-i', effectiveInput,
+          '-t', targetDur.toFixed(3),
+          '-an',
+          '-vf',
+          `${buildVisualFilter({ fps: SAMPLE.fps, fitMode, cropRect, freezeExtraSec })},select='${windows}',setpts=N/(${SAMPLE.fps}*TB)`,
+          '-c:v', 'ffv1',
+          samplePath
+        );
+        await runFfmpeg(sampleArgs);
+
+        const limit = Math.max(1, os.availableParallelism ? os.availableParallelism() : os.cpus().length);
+        const measurements = await mapWithConcurrency(QUALITY_LADDER, limit, async (q) => {
+          const probeWebp = `${outputWebpPath}.q${q}.webp`;
+          try {
+            await runFfmpeg([
+              '-i', samplePath,
+              '-an',
+              '-c:v', 'libwebp',
+              '-lossless', '0',
+              '-q:v', String(q),
+              '-compression_level', String(COMPRESSION_LEVEL),
+              '-loop', '0',
+              probeWebp
+            ]);
+            const buf = fs.readFileSync(probeWebp);
+            const winfo = parseWebp(buf);
+            return [q, buf.length / Math.max(1, winfo?.frames || 1)];
+          } finally {
+            fs.rmSync(probeWebp, { force: true });
+          }
+        });
+
+        const bytesPerFrame = Object.fromEntries(measurements);
+        let setting = planEncoding({
+          duration: targetDur,
+          bytesPerFrame,
+          budgetBytes: maxVisualBytes * BUDGET_RATIO,
+          maxFrames
+        });
+
+        let attempt = 0;
+        while (setting && encodes < MAX_FULL_ENCODES + 1) {
+          encodes++;
+          attempt++;
+          report('visual-encode', { attempt, fps: setting.fps, quality: setting.quality });
+          const bytes = await encodePass(outputWebpPath, setting);
+          chosen = { ...setting, bytes };
+          if (bytes <= maxVisualBytes) break;
+          setting = lighterSetting(setting);
+        }
+      } finally {
+        fs.rmSync(samplePath, { force: true });
+      }
+    }
+
+    // Inyectar EXIF de WhatsApp (incluye `sound-sha256`, paquete, autor, emojis)
+    let finalBuf = fs.readFileSync(outputWebpPath);
+    if (exifBuffer) {
+      finalBuf = injectExifIntoWebp(finalBuf, exifBuffer);
+      fs.writeFileSync(outputWebpPath, finalBuf);
+    }
+
+    if (finalBuf.length > LIMITS.MAX_STICKER_BYTES_HARD) {
+      throw new Error(
+        `El sticker pesa ${(finalBuf.length / 1024).toFixed(1)} KB y excede el máximo de WhatsApp (~960 KB). Reduce la duración del tramo.`
+      );
+    }
+
+    const info = parseWebp(finalBuf);
+    return {
+      webpPath: outputWebpPath,
+      sizeBytes: finalBuf.length,
+      width: info?.width || STICKER_SIZE,
+      height: info?.height || STICKER_SIZE,
+      animated: Boolean(info?.animated),
+      frames: info?.frames || 0,
+      duration: Number((info?.duration || targetDur).toFixed(3)),
+      fps: chosen.fps,
+      quality: chosen.quality,
+      encodes,
+      sourceKind: probe.formatName.includes('gif') ? 'gif' : 'video'
+    };
+  } finally {
+    if (createdSlice) {
+      fs.rmSync(tmpLoopSlice, { force: true });
+    }
+  }
+}

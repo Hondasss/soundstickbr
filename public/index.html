@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <title>SoundStick Studio — Stickers con audio para WhatsApp</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    // Aplicar el tema antes de pintar para evitar parpadeos
+    (function () {
+      try {
+        var t = localStorage.getItem('soundstick-theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- ===================== Iconos (SVG sprite) ===================== -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4 4v-4H6a2 2 0 0 1-2-2z"/><path d="M9.5 8.5v3M12 7v6M14.5 9v2"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/><path d="M12 7.5v5l4-2.5z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 13.5a6 6 0 0 1 4 6.5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.9M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3.9M20 20v-4h-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+    <symbol id="i-checks" viewBox="0 0 24 24"><path d="M2 12.5l4.5 4.5L15 8.5"/><path d="M11 16l1 1 8.5-8.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5h.01"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M19 14v6M16 17h6"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6L20 19M8.6 16.4L20 5"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M17 20h4v-3"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h15M4 15h15M10 3L8 21M16 3l-2 18"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v1M15 13v1M9.5 17h5"/></symbol>
+  </svg>
+
+  <!-- ===================== Barra superior ===================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="SoundStick Studio">
+        <span class="brand-mark"><svg class="icon"><use href="#i-logo"/></svg></span>
+        <span class="brand-text">
+          <strong>SoundStick Studio</strong>
+          <small>Stickers con audio para WhatsApp</small>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <button id="waChip" class="conn-chip" data-phase="disconnected" type="button" aria-haspopup="dialog" title="Cuenta de WhatsApp">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="waChipText">Vincular WhatsApp</span>
+        </button>
+        <button id="btnTheme" class="icon-btn" type="button" aria-label="Cambiar entre tema claro y oscuro" title="Cambiar tema">
+          <svg class="icon"><use id="themeIcon" href="#i-sun"/></svg>
+        </button>
+        <button id="btnSettings" class="icon-btn" type="button" aria-label="Ajustes" title="Ajustes y Auto-Bot">
+          <svg class="icon"><use href="#i-settings"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="serverBanner" class="banner banner-warn hidden" role="status">
+    <svg class="icon"><use href="#i-refresh"/></svg>
+    <span>Se perdió la conexión con SoundStick Studio. Reconectando… (¿cerraste la ventana del servidor?)</span>
+  </div>
+
+  <div id="ffmpegBanner" class="banner banner-error hidden" role="alert">
+    <svg class="icon"><use href="#i-alert"/></svg>
+    <span>
+      <strong>No se encontró FFmpeg.</strong> Es necesario para crear stickers. Instálalo y vuelve a abrir SoundStick:
+      <code>winget install -e --id Gyan.FFmpeg</code> (Windows) ·
+      <code>brew install ffmpeg</code> (macOS) ·
+      <code>sudo apt install ffmpeg</code> (Linux)
+    </span>
+  </div>
+
+  <main class="app">
+    <!-- ===================== 1. CREADOR ===================== -->
+    <section class="card creator" aria-labelledby="creatorTitle">
+      <header class="card-head">
+        <span class="step" aria-hidden="true">1</span>
+        <div>
+          <h2 id="creatorTitle">Crea tu sticker</h2>
+          <p>Elige qué quieres convertir en un sticker con sonido</p>
+        </div>
+      </header>
+
+      <div class="mode-grid" role="radiogroup" aria-label="Tipo de sticker">
+        <button type="button" class="mode-card active" role="radio" aria-checked="true" data-mode="video">
+          <span class="mode-icon"><svg class="icon"><use href="#i-film"/></svg></span>
+          <strong>Video con sonido</strong>
+          <span>Usa el audio original del video</span>
+        </button>
+        <button type="button" class="mode-card" role="radio" aria-checked="false" data-mode="image-audio">
+          <span class="mode-icon"><svg class="icon"><use href="#i-image"/></svg></span>
+          <strong>Imagen + audio</strong>
+          <span>Una foto o PNG con el sonido que quieras</span>
+        </button>
+        <button type="button" class="mode-card" role="radio" aria-checked="false" data-mode="anim-audio">
+          <span class="mode-icon"><svg class="icon"><use href="#i-layers"/></svg></span>
+          <strong>GIF / video + otro audio</strong>
+          <span>Cambia el sonido de una animación</span>
+        </button>
+      </div>
+
+      <form id="buildForm" class="creator-form" novalidate>
+        <!-- Archivo visual -->
+        <div class="block">
+          <div class="block-head">
+            <h3 id="visualLabel">Video</h3>
+            <span class="hint" id="visualHint">MP4, MOV, WebM, MKV… (máx. 80 MB)</span>
+          </div>
+
+          <div id="visualDrop" class="dropzone" tabindex="0" role="button" aria-label="Elegir archivo visual">
+            <input id="visualInput" type="file" accept="video/*" hidden />
+            <div class="dz-empty" id="visualEmpty">
+              <span class="dz-icon"><svg class="icon"><use href="#i-upload"/></svg></span>
+              <strong>Arrastra un archivo o haz clic para elegirlo</strong>
+              <span class="hint">También puedes pegarlo con <kbd>Ctrl</kbd> + <kbd>V</kbd></span>
+            </div>
+
+            <div class="dz-loaded hidden" id="visualLoaded">
+              <div class="frame-stage checkerboard" id="frameStage" data-fit="contain">
+                <video id="srcVideo" playsinline preload="metadata" controls class="hidden"></video>
+                <img id="srcImage" alt="Vista previa del archivo" class="hidden" />
+                <span class="frame-badge">512 × 512</span>
+              </div>
+              <div class="file-row">
+                <span class="file-icon"><svg class="icon"><use id="visualFileIcon" href="#i-film"/></svg></span>
+                <div class="file-info">
+                  <span id="visualFileName" class="file-name"></span>
+                  <span id="visualMeta" class="file-meta">Analizando…</span>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnChangeVisual">Cambiar</button>
+                <button type="button" class="icon-btn" id="btnClearVisual" aria-label="Quitar archivo" title="Quitar">
+                  <svg class="icon"><use href="#i-x"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="visualNotice" class="notice hidden" role="status"></div>
+        </div>
+
+        <!-- Tramo del video -->
+        <div id="visualTrim" class="block trim hidden" data-trimmer>
+          <div class="block-head">
+            <h3><svg class="icon"><use href="#i-scissors"/></svg> Tramo de la animación</h3>
+            <span class="hint" data-trim="summary"></span>
+          </div>
+          <div class="timeline" data-trim="timeline">
+            <div class="tl-track" data-trim="track">
+              <div class="tl-sel" data-trim="sel">
+                <span class="tl-handle" data-handle="start" aria-hidden="true"></span>
+                <span class="tl-handle" data-handle="end" aria-hidden="true"></span>
+              </div>
+              <div class="tl-head" data-trim="head"></div>
+            </div>
+          </div>
+          <div class="trim-controls">
+            <label class="num-field"><span>Inicio</span><input id="visualStart" data-trim="start" type="number" min="0" step="0.1" value="0" /><em>s</em></label>
+            <label class="num-field"><span>Duración</span><input id="visualDuration" data-trim="duration" type="number" min="0.3" max="30" step="0.1" value="5" /><em>s</em></label>
+            <div class="btn-row" data-trim="media-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-trim="mark-start" title="Usar el instante actual del video como inicio">Inicio aquí</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-trim="mark-end" title="Usar el instante actual del video como final">Fin aquí</button>
+              <button type="button" class="btn btn-soft btn-sm" data-trim="play"><svg class="icon"><use href="#i-play"/></svg> Probar tramo</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Audio externo -->
+        <div id="audioBlock" class="block hidden">
+          <div class="block-head">
+            <h3>Audio</h3>
+            <button type="button" id="btnRecord" class="btn btn-soft btn-sm"><svg class="icon"><use href="#i-mic"/></svg> Grabar con el micrófono</button>
+          </div>
+
+          <div id="recorder" class="recorder hidden" role="status">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <strong id="recTime">0,0 s</strong>
+            <div class="rec-level" aria-hidden="true"><div id="recLevel"></div></div>
+            <span class="hint">máx. 30 s</span>
+            <button type="button" id="btnStopRecord" class="btn btn-danger btn-sm"><svg class="icon"><use href="#i-stop"/></svg> Detener</button>
+          </div>
+
+          <div id="audioDrop" class="dropzone dropzone-sm" tabindex="0" role="button" aria-label="Elegir archivo de audio">
+            <input id="audioInput" type="file" accept="audio/*,video/*" hidden />
+            <div class="dz-empty dz-empty-row" id="audioEmpty">
+              <span class="dz-icon"><svg class="icon"><use href="#i-music"/></svg></span>
+              <span class="dz-text">
+                <strong>Arrastra un audio o haz clic para elegirlo</strong>
+                <span class="hint">MP3, WAV, OGG, M4A, FLAC… o un video para usar su sonido</span>
+              </span>
+            </div>
+            <div class="dz-loaded hidden" id="audioLoaded">
+              <audio id="srcAudio" controls preload="metadata"></audio>
+              <div class="file-row">
+                <span class="file-icon"><svg class="icon"><use href="#i-music"/></svg></span>
+                <div class="file-info">
+                  <span id="audioFileName" class="file-name"></span>
+                  <span id="audioMeta" class="file-meta">Analizando…</span>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnChangeAudio">Cambiar</button>
+                <button type="button" class="icon-btn" id="btnClearAudio" aria-label="Quitar audio" title="Quitar">
+                  <svg class="icon"><use href="#i-x"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="audioNotice" class="notice hidden" role="status"></div>
+
+          <div id="audioTrim" class="trim trim-nested hidden" data-trimmer>
+            <div class="block-head">
+              <h3><svg class="icon"><use href="#i-scissors"/></svg> Tramo del audio</h3>
+              <span class="hint" data-trim="summary"></span>
+            </div>
+            <div class="timeline" data-trim="timeline">
+              <div class="tl-track" data-trim="track">
+                <div class="tl-sel" data-trim="sel">
+                  <span class="tl-handle" data-handle="start" aria-hidden="true"></span>
+                  <span class="tl-handle" data-handle="end" aria-hidden="true"></span>
+                </div>
+                <div class="tl-head" data-trim="head"></div>
+              </div>
+            </div>
+            <div class="trim-controls">
+              <label class="num-field"><span>Inicio</span><input id="audioStart" data-trim="start" type="number" min="0" step="0.1" value="0" /><em>s</em></label>
+              <label class="num-field"><span>Duración</span><input id="audioDuration" data-trim="duration" type="number" min="0.3" max="30" step="0.1" value="5" /><em>s</em></label>
+              <div class="btn-row" data-trim="media-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-trim="mark-start">Inicio aquí</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-trim="mark-end">Fin aquí</button>
+                <button type="button" class="btn btn-soft btn-sm" data-trim="play"><svg class="icon"><use href="#i-play"/></svg> Probar tramo</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sincronización -->
+        <div id="syncBlock" class="block hidden">
+          <div class="block-head">
+            <h3><svg class="icon"><use href="#i-sync"/></svg> Si la animación y el audio duran distinto</h3>
+          </div>
+          <div class="seg" id="syncSeg" role="radiogroup" aria-label="Sincronización">
+            <button type="button" role="radio" data-value="loop" class="active" aria-checked="true">Repetir animación</button>
+            <button type="button" role="radio" data-value="freeze" aria-checked="false">Congelar último cuadro</button>
+            <button type="button" role="radio" data-value="trim" aria-checked="false">Cortar al audio</button>
+            <button type="button" role="radio" data-value="keep" aria-checked="false">No ajustar</button>
+          </div>
+        </div>
+
+        <!-- Encuadre -->
+        <div class="block">
+          <div class="block-head">
+            <h3><svg class="icon"><use href="#i-crop"/></svg> Encuadre</h3>
+            <span class="hint">El sticker es cuadrado (512 × 512)</span>
+          </div>
+          <div class="seg" id="fitSeg" role="radiogroup" aria-label="Encuadre">
+            <button type="button" role="radio" data-value="contain" class="active" aria-checked="true">Completo</button>
+            <button type="button" role="radio" data-value="cover" aria-checked="false">Recortar centro</button>
+            <button type="button" role="radio" data-value="top" aria-checked="false">Arriba</button>
+            <button type="button" role="radio" data-value="bottom" aria-checked="false">Abajo</button>
+            <button type="button" role="radio" data-value="left" aria-checked="false">Izquierda</button>
+            <button type="button" role="radio" data-value="right" aria-checked="false">Derecha</button>
+          </div>
+        </div>
+
+        <!-- Datos -->
+        <div class="block">
+          <div class="block-head">
+            <h3><svg class="icon"><use href="#i-tag"/></svg> Datos del sticker</h3>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Nombre <small>(solo para tu biblioteca)</small></span>
+              <input id="stickerTitle" type="text" maxlength="80" placeholder="Ej. Risa épica" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Emoji</span>
+              <input id="emoji" type="text" maxlength="16" value="🔊" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Pack</span>
+              <input id="packName" type="text" maxlength="64" placeholder="SoundStick Studio" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Autor</span>
+              <input id="publisher" type="text" maxlength="64" placeholder="Hecho con SoundStick" autocomplete="off" />
+            </label>
+          </div>
+
+          <details class="advanced">
+            <summary>Opciones avanzadas</summary>
+            <div class="grid-3">
+              <label class="field">
+                <span>Volumen <output id="volumeOut" class="pill-out">100 %</output></span>
+                <input id="volume" type="range" min="0.2" max="2.5" step="0.05" value="1" />
+              </label>
+              <label class="field">
+                <span>Peso máx. del WebP</span>
+                <span class="input-suffix"><input id="maxStickerKb" type="number" min="200" max="950" step="50" value="500" /><em>KB</em></span>
+              </label>
+              <label class="switch">
+                <input id="stereo" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Audio estéreo <small>(64 kbps)</small></span>
+              </label>
+            </div>
+            <p class="hint">500 KB funciona en Android, iPhone y WhatsApp Web. Más peso = más calidad, pero WhatsApp rechaza stickers de ~1 MB.</p>
+          </details>
+        </div>
+
+        <div class="build-bar">
+          <button id="btnBuild" type="submit" class="btn btn-primary btn-lg">
+            <svg class="icon"><use href="#i-sparkles"/></svg>
+            <span id="btnBuildLabel">Crear sticker con audio</span>
+          </button>
+          <div id="buildProgress" class="progress hidden" aria-live="polite">
+            <div class="progress-track"><div class="progress-fill" id="buildFill"></div></div>
+            <div class="progress-meta"><span id="buildStage">Preparando…</span><span id="buildElapsed">0 s</span></div>
+          </div>
+          <div id="buildError" class="notice notice-error hidden" role="alert"></div>
+        </div>
+      </form>
+    </section>
+
+    <div class="side">
+      <!-- ===================== 2. VISTA PREVIA ===================== -->
+      <section class="card preview-card" id="previewCard" aria-labelledby="previewTitleH">
+        <header class="card-head">
+          <span class="step" aria-hidden="true">2</span>
+          <div>
+            <h2 id="previewTitleH">Vista previa</h2>
+            <p>Así se verá en WhatsApp. Toca el sticker para oírlo.</p>
+          </div>
+        </header>
+
+        <div id="previewEmpty" class="empty">
+          <div class="empty-art"><svg class="icon"><use href="#i-logo"/></svg></div>
+          <h3>Todavía no hay ningún sticker</h3>
+          <ol class="howto">
+            <li><span>1</span>Sube un video, una imagen o un GIF.</li>
+            <li><span>2</span>Pulsa <strong>Crear sticker con audio</strong>.</li>
+            <li><span>3</span>Vincula WhatsApp y envíatelo para guardarlo en favoritos.</li>
+          </ol>
+        </div>
+
+        <div id="previewActive" class="hidden">
+          <div class="chat-mock">
+            <div class="chat-top">
+              <span class="chat-avatar"><svg class="icon"><use href="#i-user"/></svg></span>
+              <div class="chat-top-text"><strong>Tú</strong><small>Vista previa</small></div>
+            </div>
+            <div class="chat-body">
+              <button type="button" class="sticker-msg" id="previewBubble" aria-label="Reproducir sticker con audio">
+                <img id="previewImg" alt="Sticker generado" draggable="false" />
+                <span class="sticker-play" aria-hidden="true"><svg class="icon"><use id="previewPlayIcon" href="#i-play"/></svg></span>
+                <span class="sticker-sound" aria-hidden="true"><svg class="icon"><use href="#i-volume"/></svg></span>
+              </button>
+              <div class="msg-time"><span id="previewClock">12:00</span><svg class="icon ticks"><use href="#i-checks"/></svg></div>
+            </div>
+          </div>
+
+          <div class="wave-row">
+            <button type="button" class="icon-btn icon-btn-solid" id="btnPlay" aria-label="Reproducir">
+              <svg class="icon"><use id="btnPlayIcon" href="#i-play"/></svg>
+            </button>
+            <div class="waveform" id="waveform" aria-hidden="true"></div>
+            <span class="wave-time" id="waveTime">0:00</span>
+          </div>
+          <audio id="previewAudio" preload="auto" class="hidden"></audio>
+
+          <div class="preview-info">
+            <div class="preview-title-row">
+              <h3 id="previewTitle"></h3>
+              <span id="previewDate" class="hint"></span>
+            </div>
+            <div class="chips" id="previewChips"></div>
+          </div>
+
+          <div class="preview-actions">
+            <a class="btn btn-ghost btn-sm" id="dlWebp" download><svg class="icon"><use href="#i-download"/></svg> .webp</a>
+            <a class="btn btn-ghost btn-sm" id="dlOgg" download><svg class="icon"><use href="#i-download"/></svg> .ogg</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnEdit"><svg class="icon"><use href="#i-edit"/></svg> Editar datos</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger-text" id="btnDelete"><svg class="icon"><use href="#i-trash"/></svg> Eliminar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== 3. ENVÍO ===================== -->
+      <section class="card send-card" aria-labelledby="sendTitleH">
+        <header class="card-head">
+          <span class="step" aria-hidden="true">3</span>
+          <div>
+            <h2 id="sendTitleH">Enviar por WhatsApp</h2>
+            <p id="sendSub">Desde tu propia cuenta, como dispositivo vinculado</p>
+          </div>
+        </header>
+
+        <div id="sendOffline" class="send-offline">
+          <div class="send-offline-icon"><svg class="icon"><use href="#i-link"/></svg></div>
+          <div>
+            <p>Vincula tu WhatsApp (igual que WhatsApp Web) para enviar stickers a cualquier chat. La sesión se guarda solo en este ordenador.</p>
+            <button type="button" class="btn btn-primary" id="btnOpenLink"><svg class="icon"><use href="#i-qr"/></svg> Vincular WhatsApp</button>
+          </div>
+        </div>
+
+        <div id="sendOnline" class="hidden">
+          <button type="button" class="btn btn-wa btn-lg" id="btnSendSelf">
+            <svg class="icon"><use href="#i-send"/></svg> <span>Enviármelo a mí</span>
+          </button>
+          <p class="hint center">En el móvil, mantén pulsado el sticker y añádelo a favoritos.</p>
+
+          <div class="divider"><span>o envíalo a otro chat</span></div>
+
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="chatSearch" type="search" placeholder="Buscar contacto, grupo o escribir un número…" autocomplete="off" aria-controls="chatList" />
+          </div>
+          <ul class="chat-list" id="chatList" role="listbox" aria-label="Chats de WhatsApp"></ul>
+          <div class="chat-list-foot">
+            <span id="chatCount" class="hint"></span>
+            <button type="button" class="btn btn-link btn-sm" id="btnRefreshGroups"><svg class="icon"><use href="#i-refresh"/></svg> Actualizar grupos</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-lg" id="btnSendTarget" disabled>
+            <svg class="icon"><use href="#i-send"/></svg> <span id="sendTargetLabel">Elige un chat</span>
+          </button>
+        </div>
+
+        <div id="sendStatus" class="notice hidden" role="status"></div>
+      </section>
+    </div>
+
+    <!-- ===================== BIBLIOTECA ===================== -->
+    <section class="card library-card" aria-labelledby="libTitleH">
+      <header class="card-head card-head-row">
+        <div class="head-main">
+          <span class="step step-icon" aria-hidden="true"><svg class="icon"><use href="#i-grid"/></svg></span>
+          <div>
+            <h2 id="libTitleH">Tu biblioteca <span class="count" id="libCount">0</span></h2>
+            <p>Todo lo que creas se guarda en este ordenador</p>
+          </div>
+        </div>
+        <div class="search-box search-box-sm">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="libSearch" type="search" placeholder="Buscar en la biblioteca…" autocomplete="off" />
+        </div>
+      </header>
+      <div id="libraryGrid" class="lib-grid"></div>
+      <div id="libraryEmpty" class="empty empty-sm hidden">
+        <p>Los stickers que crees aparecerán aquí para volver a enviarlos cuando quieras.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>SoundStick Studio <span id="appVersion"></span></span>
+    <span aria-hidden="true">·</span>
+    <a href="https://github.com/RaymonDev/soundstick" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#i-code"/></svg> Código fuente</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://github.com/RaymonDev/soundstick/blob/main/THEORY.md" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#i-book"/></svg> Cómo funciona</a>
+    <span aria-hidden="true">·</span>
+    <span>Proyecto independiente, sin relación con WhatsApp ni Meta</span>
+  </footer>
+
+  <!-- ===================== Diálogo: cuenta de WhatsApp ===================== -->
+  <dialog id="waDialog" class="dialog" aria-labelledby="waDialogTitle">
+    <div class="dialog-card">
+      <header class="dialog-head">
+        <h3 id="waDialogTitle">Cuenta de WhatsApp</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+      </header>
+
+      <div class="dialog-body">
+        <div id="waOnline" class="dialog-stack hidden">
+          <div class="account">
+            <span class="avatar avatar-lg" id="waAvatar">?</span>
+            <div>
+              <strong id="waName"></strong>
+              <span id="waPhone" class="hint"></span>
+            </div>
+            <span class="badge badge-ok"><svg class="icon"><use href="#i-check"/></svg> Conectado</span>
+          </div>
+          <p class="hint">SoundStick Studio aparece en tu móvil en <strong>Dispositivos vinculados</strong>. Puedes desconectarlo desde aquí o desde el propio móvil en cualquier momento.</p>
+          <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" id="btnWaDisconnect">Desconectar</button>
+            <button type="button" class="btn btn-danger" id="btnWaLogout"><svg class="icon"><use href="#i-logout"/></svg> Cerrar sesión y desvincular</button>
+          </div>
+        </div>
+
+        <div id="waOffline" class="dialog-stack">
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" class="tab active" aria-selected="true" data-tab="qr"><svg class="icon"><use href="#i-qr"/></svg> Código QR</button>
+            <button type="button" role="tab" class="tab" aria-selected="false" data-tab="code"><svg class="icon"><use href="#i-hash"/></svg> Código de 8 dígitos</button>
+          </div>
+
+          <div class="tab-panel" data-panel="qr">
+            <div class="link-grid">
+              <div class="qr-box" id="qrBox">
+                <img id="qrImage" alt="Código QR para vincular WhatsApp" class="hidden" />
+                <div id="qrPlaceholder" class="qr-placeholder">
+                  <button type="button" class="btn btn-primary" id="btnWaConnect"><svg class="icon"><use href="#i-qr"/></svg> Mostrar código QR</button>
+                </div>
+                <div id="qrLoading" class="qr-placeholder hidden"><span class="spinner"></span><span>Conectando con WhatsApp…</span></div>
+              </div>
+              <ol class="steps">
+                <li>Abre <strong>WhatsApp</strong> en tu móvil.</li>
+                <li>Ve a <strong>Ajustes</strong> (iPhone) o <strong>⋮ Menú</strong> (Android) → <strong>Dispositivos vinculados</strong>.</li>
+                <li>Toca <strong>Vincular un dispositivo</strong> y escanea el código.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="tab-panel hidden" data-panel="code">
+            <p class="hint">¿No puedes escanear? Escribe tu número con el prefijo del país (sin «+») y WhatsApp te pedirá un código en el móvil.</p>
+            <div class="pair-row">
+              <div class="search-box">
+                <svg class="icon"><use href="#i-phone"/></svg>
+                <input id="pairingPhone" type="tel" inputmode="numeric" placeholder="Prefijo + número, ej. 34XXXXXXXXX" autocomplete="off" />
+              </div>
+              <button type="button" class="btn btn-primary" id="btnPairingCode">Obtener código</button>
+            </div>
+            <div id="pairingResult" class="pair-result hidden">
+              <span class="hint">Introduce este código en tu móvil:</span>
+              <strong id="pairingCode" class="pair-code"></strong>
+              <span class="hint">WhatsApp → Dispositivos vinculados → Vincular un dispositivo → <em>Vincular con el número de teléfono</em></span>
+            </div>
+          </div>
+
+          <div id="waError" class="notice notice-error hidden" role="alert"></div>
+          <p class="hint privacy-note"><svg class="icon"><use href="#i-info"/></svg><span>Funciona como WhatsApp Web: la sesión se guarda solo en la carpeta <code>data/</code> de este ordenador.</span></p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===================== Diálogo: ajustes ===================== -->
+  <dialog id="settingsDialog" class="dialog dialog-wide" aria-labelledby="settingsTitle">
+    <div class="dialog-card">
+      <header class="dialog-head">
+        <h3 id="settingsTitle">Ajustes</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dialog-body">
+        <section class="settings-section">
+          <h4>Valores por defecto de cada sticker</h4>
+          <div class="grid-2">
+            <label class="field"><span>Pack</span><input id="cfgPackName" type="text" maxlength="64" /></label>
+            <label class="field"><span>Autor</span><input id="cfgPublisher" type="text" maxlength="64" /></label>
+            <label class="field"><span>Emoji</span><input id="cfgEmoji" type="text" maxlength="16" /></label>
+            <label class="field">
+              <span>Peso máx. del WebP</span>
+              <span class="input-suffix"><input id="cfgMaxKb" type="number" min="200" max="950" step="50" /><em>KB</em></span>
+            </label>
+          </div>
+          <label class="switch">
+            <input id="cfgStereo" type="checkbox" />
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Audio estéreo por defecto</span>
+          </label>
+        </section>
+
+        <section class="settings-section">
+          <h4><svg class="icon"><use href="#i-bot"/></svg> Auto-Bot en tu chat propio</h4>
+          <p class="hint">Si lo activas, cuando te envíes un video a ti mismo desde el móvil (chat «Tú») con la palabra clave en el texto, este ordenador te responderá con el sticker con audio ya creado. El ordenador tiene que estar encendido y con SoundStick abierto.</p>
+          <div class="grid-2 align-end">
+            <label class="switch">
+              <input id="cfgAutoBot" type="checkbox" />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>Activar Auto-Bot</span>
+            </label>
+            <label class="field">
+              <span>Palabra clave <small>(vacío = cualquier video)</small></span>
+              <input id="cfgAutoBotCmd" type="text" maxlength="32" placeholder="!sticker" />
+            </label>
+          </div>
+          <p class="hint">Consejo: añade <code>cuadrado</code> al texto para recortar el video al centro.</p>
+        </section>
+
+        <div class="dialog-actions">
+          <span id="settingsSaved" class="saved-msg hidden"><svg class="icon"><use href="#i-check"/></svg> Guardado</span>
+          <button type="button" class="btn btn-primary" id="btnSaveSettings">Guardar ajustes</button>
+        </div>
+
+        <section class="settings-section">
+          <h4>Registro de actividad</h4>
+          <pre id="activityLog" class="log-box">Sin actividad todavía.</pre>
+        </section>
+
+        <section class="settings-section about">
+          <h4>Acerca de</h4>
+          <p class="hint">
+            SoundStick Studio <span id="aboutVersion"></span> · Proyecto independiente y de código abierto, sin relación con WhatsApp ni Meta.
+            Todo se procesa en este ordenador; solo se contacta con WhatsApp cuando envías un sticker.
+            <a href="https://github.com/RaymonDev/soundstick/blob/main/THEORY.md" target="_blank" rel="noopener noreferrer">¿Cómo funciona por dentro?</a>
+          </p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===================== Diálogo: editar datos ===================== -->
+  <dialog id="editDialog" class="dialog" aria-labelledby="editTitle">
+    <form class="dialog-card" id="editForm" method="dialog">
+      <header class="dialog-head">
+        <h3 id="editTitle">Editar datos del sticker</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dialog-body">
+        <p class="hint">Se actualizan los metadatos del WebP sin volver a codificar la animación ni el audio.</p>
+        <div class="grid-2">
+          <label class="field"><span>Nombre</span><input id="editName" type="text" maxlength="80" /></label>
+          <label class="field"><span>Emoji</span><input id="editEmoji" type="text" maxlength="16" /></label>
+          <label class="field"><span>Pack</span><input id="editPack" type="text" maxlength="64" /></label>
+          <label class="field"><span>Autor</span><input id="editPublisher" type="text" maxlength="64" /></label>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveEdit">Guardar cambios</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===================== Diálogo: confirmación ===================== -->
+  <dialog id="confirmDialog" class="dialog dialog-sm" aria-labelledby="confirmTitle">
+    <div class="dialog-card">
+      <div class="dialog-body">
+        <h3 id="confirmTitle">¿Seguro?</h3>
+        <p id="confirmText" class="hint"></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost" id="confirmCancel">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="confirmOk">Confirmar</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
+    <div><svg class="icon"><use href="#i-upload"/></svg><strong>Suelta el archivo para usarlo</strong></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
