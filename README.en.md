@@ -245,6 +245,10 @@ Tests use a temporary data folder and never touch your `data/` or connect to Wha
 
 Independent project, **not affiliated with WhatsApp or Meta**. It uses [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial WhatsApp client, and an undocumented message format that may change at any time. Using unofficial clients is against WhatsApp's terms of service and, in cases of abuse, can lead to account suspension. Use it in moderation, for personal use, and never for spam or bulk messaging.
 
+- **You're responsible for what you create and send.** Only use videos, images and audio you own or have permission to use, and be respectful to the people who receive your stickers.
+- **Provided as is, without warranty.** The author isn't liable for account bans, data loss or any other issue arising from its use (see the [license](LICENSE)).
+- "WhatsApp" is a trademark of WhatsApp LLC. It's mentioned only to describe what this tool is compatible with.
+
 ## License
 
 [MIT](LICENSE)

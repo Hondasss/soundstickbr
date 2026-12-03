@@ -242,6 +242,10 @@ Las pruebas usan una carpeta de datos temporal y nunca tocan tu `data/` ni se co
 
 Proyecto independiente, **sin relación con WhatsApp ni con Meta**. Usa [Baileys](https://github.com/WhiskeySockets/Baileys), un cliente no oficial de WhatsApp, y un formato de mensaje no documentado que puede cambiar en cualquier momento. Usar clientes no oficiales va en contra de los términos de servicio de WhatsApp y, en casos de abuso, puede llevar a la suspensión de la cuenta. Úsalo con moderación, para uso personal, y nunca para spam o envíos masivos.
 
+- **Tú eres responsable de lo que creas y envías.** Usa solo videos, imágenes y audios sobre los que tengas derechos o permiso, y respeta a quien recibe tus stickers.
+- **Se ofrece tal cual, sin garantías.** El autor no se hace responsable de bloqueos de cuentas, pérdidas de datos ni de ningún otro problema derivado de su uso (consulta la [licencia](LICENSE)).
+- «WhatsApp» es una marca de WhatsApp LLC. Se menciona solo para describir con qué es compatible esta herramienta.
+
 ## Licencia
 
 [MIT](LICENSE)
