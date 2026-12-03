@@ -2,7 +2,7 @@
 
 Este documento explica **qué es exactamente un sticker con sonido de WhatsApp** y **cómo lo fabrica y lo envía SoundStick Studio** paso a paso. No hace falta leerlo para usar la aplicación: es para quien tenga curiosidad o quiera tocar el código.
 
-← [Volver al README](README.md)
+← [Volver al README](README.md) · [English](THEORY.en.md)
 
 ---
 
@@ -181,7 +181,7 @@ Durante la construcción, el servidor emite eventos de progreso por SSE (`audio`
 
 [`src/whatsapp/protobuf.js`](src/whatsapp/protobuf.js)
 
-`@whiskeysockets/baileys@7.0.1` no conoce el campo `134` de `proto.Message` ni los campos `24/25/26` de `StickerMessage`, así que los descartaría al codificar. Para resolverlo sin bifurcar la librería:
+`@whiskeysockets/baileys@7.0.1` no conoce el campo `134` de `proto.Message` ni los campos `24/25/26` de `StickerMessage`, así que los descartaría al codificar. (Su rama principal tampoco los incluía en diciembre de 2026: su `StickerMessage` llega hasta el campo `23`). Para resolverlo sin bifurcar la librería:
 
 1. **Registro con caducidad de 1 hora**, indexado por el `fileSha256` del sticker (`attachSoundToSticker`).
    - Solo se tocan los stickers registrados; cualquier otro sticker sale intacto.

@@ -13,6 +13,8 @@ Todo se hace en tu ordenador. Sin WhatsApp Business, sin betas y sin servidores 
 [![Windows · macOS · Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey)](#instalación)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
+**Español** · [English](README.en.md)
+
 <br />
 
 <picture>
@@ -227,7 +229,11 @@ Las pruebas usan una carpeta de datos temporal y nunca tocan tu `data/` ni se co
 
 ## Privacidad y seguridad
 
+> [!IMPORTANT]
+> **No queremos tus datos.** SoundStick no tiene servidores, cuentas, anuncios ni analíticas. No guardamos tu sesión de WhatsApp, tus contactos, tus mensajes, tus imágenes ni tus audios. No podemos verlos aunque quisiéramos, porque nunca nos llegan.
+
 - **Todo es local.** Tus archivos se procesan en tu ordenador. Lo único que sale es el sticker que decides enviar, y va directamente a WhatsApp, cifrado de extremo a extremo.
+- **Las únicas conexiones** que hace la app son a los servidores de WhatsApp (para vincular y enviar) y a GitHub, para consultar el número de versión actual de WhatsApp Web. Nada más.
 - **Tu sesión se queda en `data/`.** Esa carpeta guarda las claves de tu dispositivo vinculado, tus contactos y tu biblioteca. Está excluida de Git: **no la compartas nunca**. Quien tenga esa carpeta puede usar tu WhatsApp.
 - **Solo accesible desde tu equipo.** El servidor escucha en `127.0.0.1` y rechaza peticiones de otras webs (protección CSRF y contra DNS rebinding).
 - Puedes desvincular el ordenador en cualquier momento desde la app o desde el móvil.

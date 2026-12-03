@@ -4,10 +4,16 @@ node_modules/
 # Datos locales: sesión de WhatsApp (claves), contactos, biblioteca y ajustes.
 # NUNCA subir: quien tenga data/auth/ puede usar tu WhatsApp.
 data/
+# Por si alguien mueve los datos con SOUNDSTICK_DATA_DIR o usa los nombres por defecto de Baileys
+auth_info*/
+baileys_store*.json
 
 # Variables de entorno y secretos
 .env
 .env.*
+.npmrc
+*.pem
+*.key
 
 # Registros
 *.log
