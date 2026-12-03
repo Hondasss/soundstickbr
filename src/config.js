@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { getLanguage, setLanguage } from './i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
@@ -79,12 +80,13 @@ export function truncateText(value, maxChars) {
 
 export const DEFAULT_SETTINGS = Object.freeze({
   packName: 'SoundStick Studio',
-  publisher: 'Hecho con SoundStick',
+  publisher: 'SoundStick',
   emoji: '🔊',
   stereo: false,
   maxStickerKb: 500,
   autoBotSelfChat: false,
-  autoBotCommand: '!sticker'
+  autoBotCommand: '!sticker',
+  language: ''
 });
 
 export function loadSettings() {
@@ -92,12 +94,13 @@ export function loadSettings() {
   try {
     if (fs.existsSync(SETTINGS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      if (parsed.language) setLanguage(parsed.language);
+      return { ...DEFAULT_SETTINGS, ...parsed, language: parsed.language || getLanguage() };
     }
   } catch {
     // Fallback to defaults if corrupted
   }
-  return { ...DEFAULT_SETTINGS };
+  return { ...DEFAULT_SETTINGS, language: getLanguage() };
 }
 
 export function saveSettings(patch = {}) {
@@ -110,8 +113,10 @@ export function saveSettings(patch = {}) {
     stereo: Boolean(patch.stereo ?? current.stereo),
     maxStickerKb: Math.max(200, Math.min(950, Number(patch.maxStickerKb ?? current.maxStickerKb) || 500)),
     autoBotSelfChat: Boolean(patch.autoBotSelfChat ?? current.autoBotSelfChat),
-    autoBotCommand: truncateText(patch.autoBotCommand ?? current.autoBotCommand, 32)
+    autoBotCommand: truncateText(patch.autoBotCommand ?? current.autoBotCommand, 32),
+    language: ['es', 'en'].includes(patch.language) ? patch.language : current.language || ''
   };
+  if (next.language) setLanguage(next.language);
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf8');
   return next;
 }

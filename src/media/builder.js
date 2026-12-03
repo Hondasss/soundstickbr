@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { LIMITS, TMP_DIR, ensureDataDirs, truncateText } from '../config.js';
+import { tr } from '../i18n.js';
 import { encodeStickerAudio } from './audio.js';
 import { encodeStickerVisual } from './sticker.js';
 import { buildWhatsAppExif, parseEmojiList, parseWebp } from './webp.js';
@@ -99,10 +100,10 @@ async function runBuild({ jobId, workDir, visualPath, audioPath, options, onProg
   report('verify');
   const webpCheck = parseWebp(fs.readFileSync(webpPath));
   if (!webpCheck || !webpCheck.animated) {
-    throw new Error('La verificación del WebP falló: el sticker resultante no es un WebP animado válido.');
+    throw new Error(tr('La verificación del WebP falló: el sticker resultante no es un WebP animado válido.', 'WebP check failed: the result is not a valid animated WebP.'));
   }
   if (webpCheck.exifJson?.['sound-sha256'] !== audioInfo.sha256Base64) {
-    throw new Error('La verificación EXIF falló: `sound-sha256` no coincide con el audio.');
+    throw new Error(tr('La verificación EXIF falló: `sound-sha256` no coincide con el audio.', 'EXIF check failed: `sound-sha256` does not match the audio.'));
   }
 
   return {

@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import { tr } from '../i18n.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,7 +38,7 @@ export async function runFfmpeg(args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
     return { stdout, stderr };
   } catch (err) {
     const detail = (err.stderr || err.message || '').trim();
-    throw new Error(`FFmpeg falló: ${detail.slice(0, 400)}`);
+    throw new Error(tr(`FFmpeg falló: ${detail.slice(0, 400)}`, `FFmpeg failed: ${detail.slice(0, 400)}`));
   }
 }
 
@@ -56,7 +57,7 @@ export function runFfmpegToBuffer(args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {})
       if (settled) return;
       settled = true;
       proc.kill('SIGKILL');
-      reject(new Error(`FFmpeg excedió el tiempo límite (${timeoutMs} ms)`));
+      reject(new Error(tr(`FFmpeg excedió el tiempo límite (${timeoutMs} ms)`, `FFmpeg timed out (${timeoutMs} ms)`)));
     }, timeoutMs);
 
     proc.stdout.on('data', (chunk) => outChunks.push(chunk));
@@ -65,7 +66,7 @@ export function runFfmpegToBuffer(args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {})
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new Error(`No se pudo ejecutar FFmpeg: ${err.message}`));
+      reject(new Error(tr(`No se pudo ejecutar FFmpeg: ${err.message}`, `Could not run FFmpeg: ${err.message}`)));
     });
     proc.on('close', (code) => {
       if (settled) return;
@@ -73,7 +74,7 @@ export function runFfmpegToBuffer(args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {})
       clearTimeout(timer);
       if (code !== 0) {
         const msg = Buffer.concat(errChunks).toString('utf8').trim();
-        reject(new Error(`FFmpeg terminó con código ${code}: ${msg.slice(0, 400)}`));
+        reject(new Error(tr(`FFmpeg terminó con código ${code}: ${msg.slice(0, 400)}`, `FFmpeg exited with code ${code}: ${msg.slice(0, 400)}`)));
         return;
       }
       resolve(Buffer.concat(outChunks));

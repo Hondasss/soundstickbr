@@ -13,6 +13,7 @@ import {
 } from '../config.js';
 import { checkFfmpeg, probeMedia } from '../media/ffmpeg.js';
 import { buildSoundSticker } from '../media/builder.js';
+import { tr } from '../i18n.js';
 
 const MIME = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -23,7 +24,9 @@ const MIME = Object.freeze({
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.ogg': 'audio/ogg; codecs=opus',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8'
 });
 
 function httpError(statusCode, message) {
@@ -57,13 +60,13 @@ export function checkRequestOrigin(req, pathname) {
   if (BOUND_TO_LOOPBACK) {
     const hostname = hostnameOf(hostHeader);
     if (!hostname || !(LOOPBACK_HOSTNAMES.has(hostname) || hostname.startsWith('127.'))) {
-      return 'Host no permitido.';
+      return tr('Host no permitido.', 'Host not allowed.');
     }
   }
 
   const fetchSite = req.headers['sec-fetch-site'];
   if (pathname.startsWith('/api/') && (fetchSite === 'cross-site' || fetchSite === 'same-site')) {
-    return 'Petición bloqueada: procede de otra web.';
+    return tr('Petición bloqueada: procede de otra web.', 'Request blocked: it comes from another website.');
   }
 
   if (!SAFE_METHODS.has(method)) {
@@ -76,7 +79,7 @@ export function checkRequestOrigin(req, pathname) {
         originHost = null;
       }
       if (!originHost || originHost !== hostHeader) {
-        return 'Petición bloqueada: el origen no coincide con SoundStick Studio.';
+        return tr('Petición bloqueada: el origen no coincide con SoundStick Studio.', 'Request blocked: the origin does not match SoundStick Studio.');
       }
     }
   }
@@ -103,7 +106,7 @@ function readBodyBuffer(req, maxBytes) {
       total += chunk.length;
       if (total > maxBytes) {
         done = true;
-        const err = new Error(`El envío excede el límite de ${Math.round(maxBytes / (1024 * 1024))} MB.`);
+        const err = new Error(tr(`El envío excede el límite de ${Math.round(maxBytes / (1024 * 1024))} MB.`, `The request exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB limit.`));
         err.statusCode = 413;
         reject(err);
         req.destroy();
@@ -131,14 +134,14 @@ async function readJsonBody(req) {
     const parsed = JSON.parse(buf.toString('utf8'));
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
-    throw httpError(400, 'JSON inválido en el cuerpo de la petición.');
+    throw httpError(400, tr('JSON inválido en el cuerpo de la petición.', 'Invalid JSON in the request body.'));
   }
 }
 
 async function readMultipartFormData(req) {
   const contentType = req.headers['content-type'] || '';
   if (!contentType.toLowerCase().includes('multipart/form-data')) {
-    throw httpError(400, 'Se esperaba Content-Type: multipart/form-data.');
+    throw httpError(400, tr('Se esperaba Content-Type: multipart/form-data.', 'Expected Content-Type: multipart/form-data.'));
   }
   const buf = await readBodyBuffer(req, LIMITS.MAX_UPLOAD_BYTES * 2);
   const response = new Response(buf, { headers: { 'content-type': contentType } });
@@ -146,11 +149,11 @@ async function readMultipartFormData(req) {
   try {
     form = await response.formData();
   } catch {
-    throw httpError(400, 'No se pudo leer el formulario multipart.');
+    throw httpError(400, tr('No se pudo leer el formulario multipart.', 'Could not read the multipart form.'));
   }
   for (const value of form.values()) {
     if (typeof value !== 'string' && value.size > LIMITS.MAX_UPLOAD_BYTES) {
-      throw httpError(413, `"${value.name || 'archivo'}" supera el límite de ${Math.round(LIMITS.MAX_UPLOAD_BYTES / (1024 * 1024))} MB por archivo.`);
+      throw httpError(413, tr(`"${value.name || 'archivo'}" supera el límite de ${Math.round(LIMITS.MAX_UPLOAD_BYTES / (1024 * 1024))} MB por archivo.`, `"${value.name || 'file'}" exceeds the ${Math.round(LIMITS.MAX_UPLOAD_BYTES / (1024 * 1024))} MB per-file limit.`));
     }
   }
   return form;
@@ -177,7 +180,7 @@ async function writeUploadedFile(fileEntry, destBase) {
 
 function serveMediaFile(req, res, filePath, contentType, downloadName = null) {
   if (!fs.existsSync(filePath)) {
-    return sendJson(res, 404, { error: 'Archivo no encontrado' });
+    return sendJson(res, 404, { error: tr('Archivo no encontrado', 'File not found') });
   }
   const stat = fs.statSync(filePath);
   const total = stat.size;
@@ -236,10 +239,10 @@ function serveStaticFile(res, pathname) {
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const resolved = path.resolve(PUBLIC_DIR, rel);
   if (!resolved.startsWith(PUBLIC_DIR + path.sep) && resolved !== PUBLIC_DIR) {
-    return sendJson(res, 403, { error: 'Acceso denegado' });
+    return sendJson(res, 403, { error: tr('Acceso denegado', 'Access denied') });
   }
   if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
-    return sendJson(res, 404, { error: 'Recurso no encontrado' });
+    return sendJson(res, 404, { error: tr('Recurso no encontrado', 'Resource not found') });
   }
   const ext = path.extname(resolved).toLowerCase();
   res.writeHead(200, {
@@ -288,14 +291,14 @@ export function createRequestHandler({ whatsapp, library }) {
 
   // Progreso de construcción por SSE (el cliente envía su propio `progressId`)
   const BUILD_STAGES = Object.freeze({
-    upload: { pct: 5, label: 'Archivos recibidos' },
-    audio: { pct: 12, label: 'Codificando audio Ogg/Opus' },
-    exif: { pct: 30, label: 'Preparando metadatos EXIF' },
-    visual: { pct: 38, label: 'Generando WebP animado 512×512' },
-    'visual-sample': { pct: 52, label: 'Midiendo calidad para ajustar el peso' },
-    'visual-encode': { pct: 66, label: 'Codificando la animación final' },
-    verify: { pct: 92, label: 'Verificando el resultado' },
-    save: { pct: 97, label: 'Guardando en la biblioteca' }
+    upload: { pct: 5, es: 'Archivos recibidos', en: 'Files received' },
+    audio: { pct: 12, es: 'Codificando el audio', en: 'Encoding the audio' },
+    exif: { pct: 30, es: 'Preparando los metadatos', en: 'Preparing metadata' },
+    visual: { pct: 38, es: 'Generando la animación', en: 'Generating the animation' },
+    'visual-sample': { pct: 52, es: 'Ajustando calidad y peso', en: 'Balancing quality and size' },
+    'visual-encode': { pct: 66, es: 'Codificando la animación final', en: 'Encoding the final animation' },
+    verify: { pct: 92, es: 'Comprobando el resultado', en: 'Checking the result' },
+    save: { pct: 97, es: 'Guardando en la biblioteca', en: 'Saving to the library' }
   });
 
   const makeProgressReporter = (progressId) => {
@@ -308,7 +311,8 @@ export function createRequestHandler({ whatsapp, library }) {
         id: progressId,
         stage,
         pct: Math.min(90, def.pct + Math.max(0, attempt - 1) * 6),
-        label: attempt > 1 ? `${def.label} (intento ${attempt})` : def.label
+        attempt,
+        label: tr(def.es, def.en) + (attempt > 1 ? tr(` (intento ${attempt})`, ` (attempt ${attempt})`) : '')
       });
     };
   };
@@ -319,7 +323,7 @@ export function createRequestHandler({ whatsapp, library }) {
     try {
       pathname = decodeURIComponent(url.pathname);
     } catch {
-      return sendJson(res, 400, { error: 'Ruta mal formada' });
+      return sendJson(res, 400, { error: tr('Ruta mal formada', 'Malformed path') });
     }
     const method = req.method || 'GET';
 
@@ -413,7 +417,7 @@ export function createRequestHandler({ whatsapp, library }) {
       const form = await readMultipartFormData(req);
       const file = form.get('file');
       if (!file || typeof file === 'string') {
-        return sendJson(res, 400, { error: 'Falta el campo "file".' });
+        return sendJson(res, 400, { error: tr('Falta el campo "file".', 'Missing "file" field.') });
       }
       const tmpBase = path.join(TMP_DIR, `probe_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
       const filePath = await writeUploadedFile(file, tmpBase);
@@ -434,7 +438,7 @@ export function createRequestHandler({ whatsapp, library }) {
       const rawOptions = form.get('options');
 
       if (!visualFile || typeof visualFile === 'string') {
-        return sendJson(res, 400, { error: 'Debes subir un archivo visual (video, GIF o imagen).' });
+        return sendJson(res, 400, { error: tr('Debes subir un archivo visual (video, GIF o imagen).', 'Upload a visual file (video, GIF or image).') });
       }
 
       let options = {};
@@ -442,7 +446,7 @@ export function createRequestHandler({ whatsapp, library }) {
         try {
           options = JSON.parse(rawOptions);
         } catch {
-          return sendJson(res, 400, { error: 'El campo "options" no es JSON válido.' });
+          return sendJson(res, 400, { error: tr('El campo "options" no es JSON válido.', 'The "options" field is not valid JSON.') });
         }
       }
       if (!options || typeof options !== 'object' || Array.isArray(options)) options = {};
@@ -502,7 +506,7 @@ export function createRequestHandler({ whatsapp, library }) {
     if (method === 'GET' && mediaMatch) {
       const [, id, kind] = mediaMatch;
       const item = library.get(id);
-      if (!item) return sendJson(res, 404, { error: 'Sticker no encontrado' });
+      if (!item) return sendJson(res, 404, { error: tr('Sticker no encontrado', 'Sticker not found') });
       const dl = url.searchParams.get('download') === '1';
       const safeName = Array.from(String(item.title || item.id).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_')).slice(0, 60).join('').trim() || item.id;
       if (kind === 'webp') {
@@ -515,11 +519,11 @@ export function createRequestHandler({ whatsapp, library }) {
     if (method === 'POST' && sendMatch) {
       const [, id] = sendMatch;
       const item = library.get(id);
-      if (!item) return sendJson(res, 404, { error: 'Sticker no encontrado en la biblioteca' });
+      if (!item) return sendJson(res, 404, { error: tr('Sticker no encontrado en la biblioteca', 'Sticker not found in the library') });
 
       const { target } = await readJsonBody(req);
       if (typeof target !== 'string' || !target.trim()) {
-        return sendJson(res, 400, { error: 'Indica un destino: "self", un chat o un número de teléfono.' });
+        return sendJson(res, 400, { error: tr('Indica un destino: "self", un chat o un número de teléfono.', 'Give a target: "self", a chat or a phone number.') });
       }
       const result = await whatsapp.sendSticker({
         target,
@@ -538,13 +542,13 @@ export function createRequestHandler({ whatsapp, library }) {
       if (method === 'PATCH') {
         const patch = await readJsonBody(req);
         const updated = library.updateMeta(id, patch);
-        if (!updated) return sendJson(res, 404, { error: 'Sticker no encontrado' });
+        if (!updated) return sendJson(res, 404, { error: tr('Sticker no encontrado', 'Sticker not found') });
         broadcast('library', library.list());
         return sendJson(res, 200, { ok: true, sticker: updated });
       }
       if (method === 'DELETE') {
         const deleted = library.delete(id);
-        if (!deleted) return sendJson(res, 404, { error: 'Sticker no encontrado' });
+        if (!deleted) return sendJson(res, 404, { error: tr('Sticker no encontrado', 'Sticker not found') });
         broadcast('library', library.list());
         return sendJson(res, 200, { ok: true });
       }
@@ -555,7 +559,7 @@ export function createRequestHandler({ whatsapp, library }) {
       return serveStaticFile(res, pathname);
     }
 
-    return sendJson(res, 404, { error: 'Ruta no encontrada' });
+    return sendJson(res, 404, { error: tr('Ruta no encontrada', 'Route not found') });
   }
 
   return {
@@ -564,7 +568,7 @@ export function createRequestHandler({ whatsapp, library }) {
         const code = err.statusCode || 500;
         console.error(`[API ERR] ${req.method} ${req.url}:`, err.message);
         if (!res.headersSent) {
-          sendJson(res, code, { error: err.message || 'Error interno del servidor' });
+          sendJson(res, code, { error: err.message || tr('Error interno del servidor', 'Internal server error') });
         }
       });
     },

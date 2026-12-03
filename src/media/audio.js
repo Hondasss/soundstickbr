@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { LIMITS } from '../config.js';
+import { tr } from '../i18n.js';
 import { runFfmpeg, runFfmpegToBuffer, probeMedia } from './ffmpeg.js';
 
 export const AUDIO_MIMETYPE = 'audio/ogg; codecs=opus';
@@ -58,7 +59,7 @@ export async function encodeStickerAudio(
 ) {
   const probe = await probeMedia(inputPath);
   if (!probe.hasAudio) {
-    throw new Error('El archivo seleccionado no contiene pista de audio.');
+    throw new Error(tr('El archivo seleccionado no contiene pista de audio.', 'The selected file has no audio track.'));
   }
 
   const sourceDur = probe.audio?.duration || probe.duration || 0;
@@ -146,7 +147,7 @@ export async function encodeStickerAudio(
 
     if (finalBytes > maxBytes) {
       throw new Error(
-        `El audio pesa ${(finalBytes / 1024).toFixed(1)} KB y supera el límite de WhatsApp (${Math.round(maxBytes / 1024)} KB). Recorta la duración.`
+        tr(`El audio pesa ${(finalBytes / 1024).toFixed(1)} KB y supera el límite de WhatsApp (${Math.round(maxBytes / 1024)} KB). Recorta la duración.`, `The audio is ${(finalBytes / 1024).toFixed(1)} KB and exceeds WhatsApp's limit (${Math.round(maxBytes / 1024)} KB). Make it shorter.`)
       );
     }
 

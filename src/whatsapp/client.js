@@ -27,6 +27,7 @@ import {
 import { buildSoundSticker } from '../media/builder.js';
 import { attachSoundToSticker, installSoundStickerCodec } from './protobuf.js';
 import { sendSoundSticker } from './sender.js';
+import { tr } from '../i18n.js';
 
 try {
   dns.setDefaultResultOrder('ipv4first');
@@ -124,7 +125,7 @@ export class WhatsAppClient extends EventEmitter {
       };
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error('WhatsApp tardó demasiado en responder. Inténtalo de nuevo.'));
+        reject(new Error(tr('WhatsApp tardó demasiado en responder. Inténtalo de nuevo.', 'WhatsApp took too long to respond. Please try again.')));
       }, timeoutMs);
       const cleanup = () => {
         clearTimeout(timer);
@@ -247,7 +248,7 @@ export class WhatsAppClient extends EventEmitter {
     if (selfJid) {
       list.push({
         jid: selfJid,
-        displayName: 'Tú (Mensajes guardados / Chat propio)',
+        displayName: tr('Tú (chat propio)', 'You (your own chat)'),
         phone: extractPhoneFromJid(selfJid),
         isGroup: false,
         isSelf: true,
@@ -329,9 +330,9 @@ export class WhatsAppClient extends EventEmitter {
       try {
         const latest = await fetchLatestBaileysVersion();
         version = latest.version;
-        this.log('info', `Usando protocolo WhatsApp Web v${version.join('.')}`);
+        this.log('info', tr(`Usando protocolo WhatsApp Web v${version.join('.')}`, `Using WhatsApp Web protocol v${version.join('.')}`));
       } catch (err) {
-        this.log('warn', `No se pudo consultar última versión WA Web, usando versión incluida (${err.message})`);
+        this.log('warn', tr(`No se pudo consultar la última versión de WhatsApp Web, se usa la incluida (${err.message})`, `Could not fetch the latest WhatsApp Web version, using the bundled one (${err.message})`));
       }
 
       const sock = makeWASocket({
@@ -372,7 +373,7 @@ export class WhatsAppClient extends EventEmitter {
             this.qrDataUrl = '';
           }
           this.phase = 'qr';
-          this.log('info', 'Código QR listo. Escanéalo en WhatsApp → Dispositivos vinculados → Vincular dispositivo.');
+          this.log('info', tr('Código QR listo. Escanéalo en WhatsApp → Dispositivos vinculados → Vincular un dispositivo.', 'QR code ready. Scan it in WhatsApp → Linked devices → Link a device.'));
           this._emitState();
         }
 
@@ -388,7 +389,7 @@ export class WhatsAppClient extends EventEmitter {
             name: user.name || '',
             phone: extractPhoneFromJid(user.id || '')
           };
-          this.log('info', `Conectado a WhatsApp como ${this.me.name || (this.me.phone ? `+${this.me.phone}` : this.me.id)}`);
+          this.log('info', tr('Conectado a WhatsApp como ', 'Connected to WhatsApp as ') + (this.me.name || (this.me.phone ? `+${this.me.phone}` : this.me.id)));
           this._emitState();
           void this.refreshGroups();
         }
@@ -398,7 +399,7 @@ export class WhatsAppClient extends EventEmitter {
             lastDisconnect?.error?.output?.statusCode ??
             lastDisconnect?.error?.statusCode ??
             0;
-          const reason = lastDisconnect?.error?.message || `código ${statusCode}`;
+          const reason = lastDisconnect?.error?.message || tr(`código ${statusCode}`, `code ${statusCode}`);
 
           if (this.manualDisconnect) {
             this.phase = 'disconnected';
@@ -409,26 +410,26 @@ export class WhatsAppClient extends EventEmitter {
 
           if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
             this.phase = 'logged_out';
-            this.lastError = 'Sesión cerrada desde el teléfono. Pulsa "Mostrar código QR" para volver a vincular.';
+            this.lastError = tr('Sesión cerrada desde el teléfono. Pulsa "Mostrar código QR" para volver a vincular.', 'Logged out from the phone. Click "Show QR code" to link again.');
             this.qrDataUrl = '';
             this.me = null;
             this._clearAuthDir();
-            this.log('warn', 'Sesión desvinculada (401). Credenciales locales limpiadas.');
+            this.log('warn', tr('Sesión desvinculada (401). Credenciales locales borradas.', 'Session unlinked (401). Local credentials deleted.'));
             this._emitState();
             return;
           }
 
           if (statusCode === DisconnectReason.connectionReplaced || statusCode === 440) {
             this.phase = 'replaced';
-            this.lastError = 'La sesión fue reemplazada por otra instancia.';
-            this.log('error', 'Conexión reemplazada (440).');
+            this.lastError = tr('La sesión se abrió en otro sitio.', 'The session was opened somewhere else.');
+            this.log('error', tr('Conexión reemplazada (440).', 'Connection replaced (440).'));
             this._emitState();
             return;
           }
 
           this.phase = 'connecting';
-          this.lastError = `Reconectando tras desconexión (${reason})…`;
-          this.log('warn', `Conexión cerrada (${reason}). Reintentando en 3 s…`);
+          this.lastError = tr(`Reconectando tras una desconexión (${reason})…`, `Reconnecting after a disconnect (${reason})…`);
+          this.log('warn', tr(`Conexión cerrada (${reason}). Reintentando en 3 s…`, `Connection closed (${reason}). Retrying in 3 s…`));
           this._emitState();
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
@@ -488,7 +489,7 @@ export class WhatsAppClient extends EventEmitter {
     } catch (err) {
       this.phase = 'disconnected';
       this.lastError = err.message || 'Error iniciando conexión WhatsApp';
-      this.log('error', `Error al conectar: ${this.lastError}`);
+      this.log('error', tr(`Error al conectar: ${this.lastError}`, `Connection error: ${this.lastError}`));
       this._emitState();
     } finally {
       this.connecting = false;
@@ -505,10 +506,10 @@ export class WhatsAppClient extends EventEmitter {
         count++;
       }
       this.emit('chats', this.getChats());
-      this.log('info', `Sincronizados ${count} grupos de WhatsApp.`);
+      this.log('info', tr(`Sincronizados ${count} grupos de WhatsApp.`, `Synced ${count} WhatsApp groups.`));
       return count;
     } catch (err) {
-      this.log('warn', `No se pudieron listar grupos: ${err.message}`);
+      this.log('warn', tr(`No se pudieron listar los grupos: ${err.message}`, `Could not list groups: ${err.message}`));
       return 0;
     }
   }
@@ -516,37 +517,37 @@ export class WhatsAppClient extends EventEmitter {
   async requestPairingCode(phoneNumber) {
     const digits = String(phoneNumber || '').replace(/\D/g, '');
     if (digits.length < 7 || digits.length > 16) {
-      throw new Error('Introduce tu número completo con prefijo de país sin "+" (ej. 34XXXXXXXXX).');
+      throw new Error(tr('Introduce tu número completo con prefijo de país sin "+" (ej. 34XXXXXXXXX).', 'Enter your full number with country code, without "+" (e.g. 44XXXXXXXXXX).'));
     }
 
-    if (this.phase === 'open') throw new Error('Ya estás conectado a WhatsApp.');
+    if (this.phase === 'open') throw new Error(tr('Ya estás conectado a WhatsApp.', 'You are already connected to WhatsApp.'));
     if (!this.sock || ['disconnected', 'logged_out', 'replaced'].includes(this.phase)) {
       await this.connect();
     }
     // El código solo se puede pedir cuando el socket ya está listo para vincular (fase "qr")
     const phase = await this._waitForPhase(['qr', 'open'], 20_000);
-    if (phase === 'open') throw new Error('Ya estás conectado a WhatsApp.');
-    if (!this.sock) throw new Error('Socket de WhatsApp no inicializado.');
+    if (phase === 'open') throw new Error(tr('Ya estás conectado a WhatsApp.', 'You are already connected to WhatsApp.'));
+    if (!this.sock) throw new Error(tr('La conexión con WhatsApp no está lista.', 'The WhatsApp connection is not ready.'));
 
     const rawCode = await this.sock.requestPairingCode(digits);
     const formatted = rawCode.match(/.{1,4}/g)?.join('-') || rawCode;
-    this.log('info', `Código de vinculación generado para +${digits}: ${formatted}`);
+    this.log('info', tr(`Código de vinculación generado para +${digits}: ${formatted}`, `Pairing code generated for +${digits}: ${formatted}`));
     return formatted;
   }
 
   async resolveTargetJid(target) {
     const clean = String(target || '').trim();
-    if (!clean) throw new Error('Debes indicar un chat o número de destino.');
+    if (!clean) throw new Error(tr('Indica un chat o un número de destino.', 'Give a target chat or phone number.'));
 
     if (clean === 'self' || clean === 'me') {
       const self = this.getSelfJid();
-      if (!self) throw new Error('No se pudo determinar tu chat propio.');
+      if (!self) throw new Error(tr('No se pudo encontrar tu chat propio.', 'Could not find your own chat.'));
       return self;
     }
 
     if (clean.includes('@')) {
       if (!JID_PATTERN.test(clean)) {
-        throw new Error('Destino no válido. Usa un chat de la lista o un número con prefijo de país.');
+        throw new Error(tr('Destino no válido. Usa un chat de la lista o un número con prefijo de país.', 'Invalid target. Use a chat from the list or a number with country code.'));
       }
       return clean.endsWith('@c.us') ? clean.replace(/@c\.us$/, '@s.whatsapp.net') : clean;
     }
@@ -554,7 +555,7 @@ export class WhatsAppClient extends EventEmitter {
     // Número de teléfono directo (ej. +34 612 345 678)
     const digits = clean.replace(/\D/g, '');
     if (digits.length < 7) {
-      throw new Error('Número de teléfono demasiado corto. Incluye el prefijo del país (ej. 34XXXXXXXXX).');
+      throw new Error(tr('Número de teléfono demasiado corto. Incluye el prefijo del país (ej. 34XXXXXXXXX).', 'Phone number too short. Include the country code (e.g. 44XXXXXXXXXX).'));
     }
 
     if (this.sock && this.phase === 'open') {
@@ -574,7 +575,7 @@ export class WhatsAppClient extends EventEmitter {
 
   async sendSticker({ target, webpPath, oggPath, seconds, waveform, emoji, quoted }) {
     const chatJid = await this.resolveTargetJid(target);
-    this.log('info', `Subiendo y enviando sticker con audio a ${chatJid}…`);
+    this.log('info', tr(`Subiendo y enviando el sticker a ${chatJid}…`, `Uploading and sending the sticker to ${chatJid}…`));
     const result = await sendSoundSticker({
       client: this,
       chatJid,
@@ -588,7 +589,7 @@ export class WhatsAppClient extends EventEmitter {
     this._upsertContact({ jid: chatJid, lastActivityAt: Date.now() });
     this.log(
       'info',
-      `Sticker con audio enviado (${Math.round(result.webpBytes / 1024)} KB WebP + ${Math.round(result.audioBytes / 1024)} KB Opus, ${result.seconds}s) → ${chatJid}`
+      tr('Sticker con audio enviado', 'Sound sticker sent') + ` (${Math.round(result.webpBytes / 1024)} KB WebP + ${Math.round(result.audioBytes / 1024)} KB Opus, ${result.seconds}s) → ${chatJid}`
     );
     return result;
   }
@@ -617,7 +618,7 @@ export class WhatsAppClient extends EventEmitter {
         this.processedBotIds.delete(first);
       }
 
-      this.log('info', 'Auto-Bot: video detectado en tu chat propio, convirtiendo a sticker con audio…');
+      this.log('info', tr('Auto-Bot: video recibido en tu chat propio, creando el sticker…', 'Auto-Bot: video received in your own chat, creating the sticker…'));
 
       const tmpDir = path.join(TMP_DIR, `bot_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
       fs.mkdirSync(tmpDir, { recursive: true });
@@ -642,7 +643,7 @@ export class WhatsAppClient extends EventEmitter {
             emoji: settings.emoji,
             stereo: settings.stereo,
             maxStickerKb: settings.maxStickerKb,
-            fitMode: caption.includes('cuadrado') || caption.includes('crop') ? 'cover' : 'contain'
+            fitMode: /cuadrado|square|crop/.test(caption) ? 'cover' : 'contain'
           }
         });
 
@@ -666,7 +667,7 @@ export class WhatsAppClient extends EventEmitter {
         if (built?.workDir) fs.rmSync(built.workDir, { recursive: true, force: true });
       }
     } catch (err) {
-      this.log('error', `Auto-Bot error: ${err.message}`);
+      this.log('error', tr(`Error del Auto-Bot: ${err.message}`, `Auto-Bot error: ${err.message}`));
     }
   }
 
@@ -723,7 +724,7 @@ export class WhatsAppClient extends EventEmitter {
     this.me = null;
     this.qrDataUrl = '';
     this.phase = 'disconnected';
-    this.log('info', 'Sesión de WhatsApp cerrada y credenciales eliminadas.');
+    this.log('info', tr('Sesión de WhatsApp cerrada y credenciales borradas.', 'WhatsApp session closed and credentials deleted.'));
     this._emitState();
   }
 
@@ -731,7 +732,7 @@ export class WhatsAppClient extends EventEmitter {
     await this.disconnect();
     this._clearAuthDir();
     this.me = null;
-    this.log('info', 'Sesión local reiniciada. Generando nueva vinculación…');
+    this.log('info', tr('Sesión local reiniciada. Generando una nueva vinculación…', 'Local session reset. Starting a new link…'));
     await this.connect();
   }
 }

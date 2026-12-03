@@ -5,6 +5,7 @@ import {
   proto
 } from '@whiskeysockets/baileys';
 import { LIMITS } from '../config.js';
+import { tr } from '../i18n.js';
 import { AUDIO_MIMETYPE, computeWaveform } from '../media/audio.js';
 import {
   attachSoundToSticker,
@@ -19,7 +20,7 @@ function ownJidFor(sock, chatJid) {
 
 function assert32Bytes(buf, name) {
   if (!buf || Buffer.from(buf).length !== 32) {
-    throw new Error(`El campo ${name} subido a WhatsApp no mide 32 bytes.`);
+    throw new Error(tr(`El campo ${name} subido a WhatsApp no mide 32 bytes.`, `The ${name} field returned by WhatsApp is not 32 bytes long.`));
   }
 }
 
@@ -41,7 +42,7 @@ export async function sendSoundSticker({
 
   const sock = client.getLiveSocket();
   if (!sock) {
-    const err = new Error('WhatsApp no está conectado. Escanea el QR o vincula tu cuenta primero.');
+    const err = new Error(tr('WhatsApp no está conectado. Vincula tu cuenta primero.', 'WhatsApp is not connected. Link your account first.'));
     err.statusCode = 409;
     throw err;
   }
@@ -50,10 +51,10 @@ export async function sendSoundSticker({
   const oggBuf = fs.readFileSync(oggPath);
 
   if (webpBuf.length > LIMITS.MAX_STICKER_BYTES_HARD) {
-    throw new Error(`El sticker WebP (${Math.round(webpBuf.length / 1024)} KB) supera el límite de WhatsApp.`);
+    throw new Error(tr(`El sticker WebP (${Math.round(webpBuf.length / 1024)} KB) supera el límite de WhatsApp.`, `The WebP sticker (${Math.round(webpBuf.length / 1024)} KB) exceeds WhatsApp's limit.`));
   }
   if (oggBuf.length > LIMITS.MAX_AUDIO_BYTES) {
-    throw new Error(`El audio Ogg/Opus (${Math.round(oggBuf.length / 1024)} KB) supera el límite de WhatsApp.`);
+    throw new Error(tr(`El audio Ogg/Opus (${Math.round(oggBuf.length / 1024)} KB) supera el límite de WhatsApp.`, `The Ogg/Opus audio (${Math.round(oggBuf.length / 1024)} KB) exceeds WhatsApp's limit.`));
   }
 
   // 1. Subir el audio Ogg/Opus como media tipo `audio` (claves "WhatsApp Audio Keys")
@@ -82,7 +83,7 @@ export async function sendSoundSticker({
   assert32Bytes(rawAudio?.fileEncSha256, 'audio.fileEncSha256');
   assert32Bytes(rawAudio?.mediaKey, 'audio.mediaKey');
   if (!rawAudio?.directPath && !rawAudio?.url) {
-    throw new Error('WhatsApp no devolvió directPath/url al subir el audio.');
+    throw new Error(tr('WhatsApp no devolvió directPath/url al subir el audio.', 'WhatsApp returned no directPath/url when uploading the audio.'));
   }
 
   const waveformBytes =
@@ -137,7 +138,7 @@ export async function sendSoundSticker({
   const encodedBytes = Buffer.from(proto.Message.encode(waMessage.message).finish());
   const wireCheck = inspectSoundStickerWire(encodedBytes);
   if (!wireCheck.valid) {
-    throw new Error(`Autoverificación Protobuf fallida antes de enviar: ${wireCheck.reason}`);
+    throw new Error(tr(`Autoverificación Protobuf fallida antes de enviar: ${wireCheck.reason}`, `Protobuf self-check failed before sending: ${wireCheck.reason}`));
   }
 
   // Recordar mensaje (y su audio) para responder a reintentos Signal (getMessage) y evitar bucles del bot

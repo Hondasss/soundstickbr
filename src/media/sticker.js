@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { LIMITS } from '../config.js';
+import { tr } from '../i18n.js';
 import { runFfmpeg, probeMedia } from './ffmpeg.js';
 import { parseWebp, injectExifIntoWebp, buildAnimatedWebpFromStill } from './webp.js';
 
@@ -220,7 +221,7 @@ export async function encodeStickerVisual(
   };
   const probe = await probeMedia(inputPath);
   if (!probe.hasVideo) {
-    throw new Error('El archivo visual no contiene imagen ni video válido.');
+    throw new Error(tr('El archivo visual no contiene imagen ni video válido.', 'The visual file has no valid image or video.'));
   }
 
   const exifReserve = (exifBuffer ? exifBuffer.length : 0) + 1024;
@@ -399,7 +400,7 @@ export async function encodeStickerVisual(
 
     if (finalBuf.length > LIMITS.MAX_STICKER_BYTES_HARD) {
       throw new Error(
-        `El sticker pesa ${(finalBuf.length / 1024).toFixed(1)} KB y excede el máximo de WhatsApp (~960 KB). Reduce la duración del tramo.`
+        tr(`El sticker pesa ${(finalBuf.length / 1024).toFixed(1)} KB y excede el máximo de WhatsApp (~960 KB). Reduce la duración del tramo.`, `The sticker is ${(finalBuf.length / 1024).toFixed(1)} KB, over WhatsApp's maximum (~960 KB). Use a shorter segment.`)
       );
     }
 

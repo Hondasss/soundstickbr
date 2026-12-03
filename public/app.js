@@ -5,6 +5,8 @@
   // Utilidades
   // =========================================================================
   const $ = (id) => document.getElementById(id);
+  const I18N = window.SoundStickI18n;
+  const t = I18N.t;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const MAX_SECONDS = 30;
   const DEFAULT_SECONDS = 10;
@@ -15,13 +17,13 @@
     mode: 'video', // 'video' | 'image-audio' | 'anim-audio'
     fit: 'contain',
     sync: 'loop',
-    visual: { file: null, url: null, probe: null, isImage: false, probing: false },
-    audio: { file: null, url: null, probe: null, probing: false },
+    visual: { file: null, url: null, probe: null, isImage: false, probing: false, failed: false },
+    audio: { file: null, url: null, probe: null, probing: false, failed: false },
     titleAuto: true,
     library: [],
     active: null,
     chats: [],
-    target: null,
+    target: null, // { jid, isSelf, name }
     wa: { phase: 'disconnected' },
     settings: {},
     logs: [],
@@ -33,28 +35,30 @@
   };
 
   const round1 = (v) => Math.round(Number(v) * 10) / 10;
-  const fmtSec = (s) => `${round1(s).toFixed(1).replace('.', ',')} s`;
+  const decimal = (n) => (I18N.lang === 'es' ? n.replace('.', ',') : n);
+  const NBSP = ' '; // que la unidad no se separe del número al partir la línea
+  const fmtSec = (s) => `${decimal(round1(s).toFixed(1))}${NBSP}s`;
   const fmtClock = (s) => {
-    const t = Math.max(0, Math.round(Number(s) || 0));
-    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    const sec = Math.max(0, Math.round(Number(s) || 0));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   };
-  const fmtKb = (bytes) => (Number.isFinite(bytes) ? `${Math.max(1, Math.round(bytes / 1024))} KB` : '—');
+  const fmtKb = (bytes) => (Number.isFinite(bytes) ? `${Math.max(1, Math.round(bytes / 1024))}${NBSP}KB` : '—');
   const fmtSize = (bytes) =>
-    bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : fmtKb(bytes);
+    bytes >= 1024 * 1024 ? `${decimal((bytes / (1024 * 1024)).toFixed(1))}${NBSP}MB` : fmtKb(bytes);
+  const fmtPct = (n) => (I18N.lang === 'es' ? `${n}${NBSP}%` : `${n}%`);
   const baseName = (name) => String(name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 60);
 
   function relTime(ts) {
     if (!ts) return '';
-    const diff = Date.now() - ts;
-    const min = Math.round(diff / 60000);
-    if (min < 1) return 'ahora mismo';
-    if (min < 60) return `hace ${min} min`;
+    const min = Math.round((Date.now() - ts) / 60000);
+    if (min < 1) return t('time.now');
+    if (min < 60) return t('time.min', { n: min });
     const h = Math.round(min / 60);
-    if (h < 24) return `hace ${h} h`;
+    if (h < 24) return t('time.hours', { n: h });
     const d = Math.round(h / 24);
-    if (d === 1) return 'ayer';
-    if (d < 7) return `hace ${d} días`;
-    return new Date(ts).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+    if (d === 1) return t('time.yesterday');
+    if (d < 7) return t('time.days', { n: d });
+    return new Date(ts).toLocaleDateString(I18N.locale, { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   function icon(name, cls = 'icon') {
@@ -131,6 +135,12 @@
     node.replaceChildren();
   }
 
+  /** Re-traduce un botón tras devolverle su contenido (por si se cambió de idioma mientras estaba ocupado). */
+  function retranslate(node) {
+    if (node.dataset.i18n) node.textContent = t(node.dataset.i18n);
+    else I18N.apply(node);
+  }
+
   function setBusy(button, busy, busyText) {
     if (busy) {
       if (!button._saved) button._saved = [...button.childNodes];
@@ -142,6 +152,7 @@
       button._saved = null;
       button.classList.remove('is-busy');
       button.disabled = false;
+      retranslate(button);
     }
   }
 
@@ -149,7 +160,7 @@
   async function api(url, opts = {}) {
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Error HTTP ${res.status}`);
+    if (!res.ok) throw new Error(data.error || t('http.error', { status: res.status }));
     return data;
   }
   const postJson = (url, body = {}, method = 'POST') =>
@@ -160,6 +171,7 @@
   // =========================================================================
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
+    // El icono muestra a qué tema se cambia al pulsar
     $('themeIcon').setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon');
   }
   $('btnTheme').addEventListener('click', () => {
@@ -171,7 +183,7 @@
       // modo privado
     }
   });
-  applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 
   // =========================================================================
   // Diálogos
@@ -186,7 +198,7 @@
     dialog.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', () => dialog.close()));
   });
 
-  function confirmAction({ title, text, ok = 'Eliminar' }) {
+  function confirmAction({ title, text, ok = t('action.delete') }) {
     return new Promise((resolve) => {
       const dialog = $('confirmDialog');
       $('confirmTitle').textContent = title;
@@ -209,7 +221,7 @@
   }
 
   // =========================================================================
-  // Controles segmentados
+  // Botones de opción
   // =========================================================================
   function setSeg(container, value) {
     container.querySelectorAll('button[data-value]').forEach((b) => {
@@ -277,10 +289,10 @@
         sel.style.width = `${(len / total) * 100}%`;
         summary.textContent = `${fmtSec(start)} → ${fmtSec(start + len)} · ${fmtSec(len)}`;
       } else {
-        summary.textContent = `Duración: ${fmtSec(len)}`;
+        summary.textContent = t('trim.length', { len: fmtSec(len) });
       }
       if (total > 0 && len >= MAX_SECONDS - 0.05 && total > MAX_SECONDS) {
-        summary.textContent += ' (máximo)';
+        summary.textContent += t('trim.max');
       }
     }
 
@@ -312,7 +324,7 @@
     };
     const onSeek = () => updateHead();
     const onUserPlay = () => {
-      // Si el usuario reproduce manualmente, no cortar al final del tramo
+      // Si el usuario reproduce a mano, no cortar al final del tramo
       if (!root._playingSegment) stopAt = null;
       root._playingSegment = false;
     };
@@ -346,10 +358,10 @@
       updateHead();
     }
 
-    function seek(t) {
+    function seek(sec) {
       if (!media) return;
       try {
-        media.currentTime = Math.max(0, Math.min(total || t, t));
+        media.currentTime = Math.max(0, Math.min(total || sec, sec));
       } catch {
         // medio aún no listo
       }
@@ -362,13 +374,13 @@
 
     track.addEventListener('pointerdown', (e) => {
       if (!(total > 0)) return;
-      const t = timeAt(e.clientX);
+      const at = timeAt(e.clientX);
       const handle = e.target.closest('.tl-handle');
       if (handle) drag = { type: handle.dataset.handle };
-      else if (e.target.closest('.tl-sel')) drag = { type: 'move', offset: t - start };
+      else if (e.target.closest('.tl-sel')) drag = { type: 'move', offset: at - start };
       else {
         // Clic fuera de la selección: mover el tramo para que empiece ahí
-        start = Math.min(t, Math.max(0, total - len));
+        start = Math.min(at, Math.max(0, total - len));
         render();
         seek(start);
         return;
@@ -378,20 +390,20 @@
     });
     track.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const t = timeAt(e.clientX);
+      const at = timeAt(e.clientX);
       if (drag.type === 'start') {
         const end = start + len;
-        const next = Math.max(Math.max(0, end - MAX_SECONDS), Math.min(t, end - MIN_SECONDS));
+        const next = Math.max(Math.max(0, end - MAX_SECONDS), Math.min(at, end - MIN_SECONDS));
         len = end - next;
         start = next;
         render();
         seek(start);
       } else if (drag.type === 'end') {
-        len = Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, t - start));
+        len = Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, at - start));
         render();
         seek(start + len);
       } else {
-        start = Math.max(0, Math.min(total - len, t - drag.offset));
+        start = Math.max(0, Math.min(total - len, at - drag.offset));
         render();
         seek(start);
       }
@@ -430,7 +442,7 @@
       if (!media) return;
       const end = media.currentTime;
       if (end - start < MIN_SECONDS) {
-        toast('El final tiene que ir después del inicio del tramo.', 'err');
+        toast(t('trim.endBeforeStart'), 'err');
         return;
       }
       len = end - start;
@@ -442,13 +454,14 @@
       seek(start);
       stopAt = start + len;
       root._playingSegment = true;
-      media.play().catch((err) => toast(`No se pudo reproducir: ${err.message}`, 'err'));
+      media.play().catch((err) => toast(t('play.failed', { msg: err.message }), 'err'));
     });
 
     render();
     return {
       setMedia,
       setTotal,
+      refresh: () => render(),
       get value() {
         clamp();
         return { start: round1(start), duration: round1(len) };
@@ -465,22 +478,10 @@
   // =========================================================================
   // Modos del creador
   // =========================================================================
-  const MODE_TEXT = {
-    video: {
-      label: 'Video',
-      hint: 'MP4, MOV, WebM, MKV… con sonido (máx. 80 MB)',
-      accept: 'video/*'
-    },
-    'image-audio': {
-      label: 'Imagen',
-      hint: 'PNG (admite transparencia), JPG, WebP…',
-      accept: 'image/*'
-    },
-    'anim-audio': {
-      label: 'Animación',
-      hint: 'GIF, video o WebP animado (su sonido se ignora)',
-      accept: 'video/*,image/gif,image/webp'
-    }
+  const MODES = {
+    video: { label: 'visual.label.video', hint: 'visual.hint.video', help: 'mode.help.video', accept: 'video/*' },
+    'image-audio': { label: 'visual.label.image', hint: 'visual.hint.image', help: 'mode.help.imageAudio', accept: 'image/*' },
+    'anim-audio': { label: 'visual.label.anim', hint: 'visual.hint.anim', help: 'mode.help.animAudio', accept: 'video/*,image/gif,image/webp' }
   };
 
   function visualIsAnimated() {
@@ -491,23 +492,25 @@
   }
 
   function setMode(mode) {
-    if (!MODE_TEXT[mode]) return;
+    const def = MODES[mode];
+    if (!def) return;
     state.mode = mode;
-    document.querySelectorAll('.mode-card').forEach((card) => {
-      const on = card.dataset.mode === mode;
-      card.classList.toggle('active', on);
-      card.setAttribute('aria-checked', String(on));
+    document.querySelectorAll('.mode-opt').forEach((opt) => {
+      const on = opt.dataset.mode === mode;
+      opt.classList.toggle('active', on);
+      opt.setAttribute('aria-checked', String(on));
     });
-    $('visualLabel').textContent = MODE_TEXT[mode].label;
-    $('visualHint').textContent = MODE_TEXT[mode].hint;
-    $('visualInput').accept = MODE_TEXT[mode].accept;
+    $('modeHelp').textContent = t(def.help);
+    $('visualLabel').textContent = t(def.label);
+    $('visualHint').textContent = t(def.hint);
+    $('visualInput').accept = def.accept;
     $('srcVideo').muted = mode !== 'video';
     if (mode === 'video') stopRecording();
     updateCreatorVisibility();
   }
 
-  document.querySelectorAll('.mode-card').forEach((card) => {
-    card.addEventListener('click', () => setMode(card.dataset.mode));
+  document.querySelectorAll('.mode-opt').forEach((opt) => {
+    opt.addEventListener('click', () => setMode(opt.dataset.mode));
   });
 
   function updateCreatorVisibility() {
@@ -529,20 +532,20 @@
       return;
     }
     if (v.file.size > MAX_UPLOAD_BYTES) {
-      showNotice(notice, { type: 'error', text: `El archivo pesa ${fmtSize(v.file.size)} y supera el límite de 80 MB.` });
+      showNotice(notice, { type: 'error', text: t('notice.tooBig', { size: fmtSize(v.file.size) }) });
       return;
     }
     if (state.mode === 'video' && v.probe.isStaticImage) {
       showNotice(notice, {
         type: 'warn',
-        text: 'Es una imagen fija: para que suene necesita un audio aparte.',
-        action: { label: 'Usar «Imagen + audio»', onClick: () => setMode('image-audio') }
+        text: t('notice.still'),
+        action: { label: t('notice.stillAction'), onClick: () => setMode('image-audio') }
       });
     } else if (state.mode === 'video' && !v.probe.hasAudio) {
       showNotice(notice, {
         type: 'warn',
-        text: 'Este archivo no tiene sonido. Puedes ponerle otro audio o grabarlo con el micrófono.',
-        action: { label: 'Añadir otro audio', onClick: () => setMode('anim-audio') }
+        text: t('notice.noSound'),
+        action: { label: t('notice.noSoundAction'), onClick: () => setMode('anim-audio') }
       });
     } else {
       hideNotice(notice);
@@ -562,11 +565,36 @@
   function describeProbe(info, file) {
     const parts = [];
     if (info.video?.width) parts.push(`${info.video.width}×${info.video.height}`);
-    if (info.isStaticImage) parts.push('imagen fija');
+    if (info.isStaticImage) parts.push(t('probe.still'));
     else if (info.duration > 0) parts.push(fmtSec(info.duration));
-    if (!info.isStaticImage) parts.push(info.hasAudio ? 'con sonido' : 'sin sonido');
+    if (!info.isStaticImage) parts.push(info.hasAudio ? t('probe.withSound') : t('probe.noSound'));
     parts.push(fmtSize(file.size));
     return parts.join(' · ');
+  }
+
+  function renderVisualMeta() {
+    const v = state.visual;
+    if (!v.file) return;
+    if (v.probe) $('visualMeta').textContent = describeProbe(v.probe, v.file);
+    else if (v.failed) $('visualMeta').textContent = `${fmtSize(v.file.size)} · ${t('file.cantAnalyze')}`;
+    else $('visualMeta').textContent = `${fmtSize(v.file.size)} · ${t('file.analyzing')}`;
+  }
+
+  function renderAudioMeta() {
+    const a = state.audio;
+    if (!a.file) return;
+    const info = a.probe;
+    if (info && !info.hasAudio) {
+      $('audioMeta').textContent = `${fmtSize(a.file.size)} · ${t('audio.noTrack')}`;
+    } else if (info) {
+      const dur = info.audio?.duration || info.duration || 0;
+      const codec = (info.audio?.codec || 'audio').toUpperCase();
+      $('audioMeta').textContent = `${codec} · ${dur > 0 ? fmtSec(dur) : t('audio.unknownLength')} · ${fmtSize(a.file.size)}`;
+    } else if (a.failed) {
+      $('audioMeta').textContent = `${fmtSize(a.file.size)} · ${t('file.cantAnalyze')}`;
+    } else {
+      $('audioMeta').textContent = `${fmtSize(a.file.size)} · ${t('file.analyzing')}`;
+    }
   }
 
   async function loadVisual(file) {
@@ -574,14 +602,14 @@
     if (state.visual.url) URL.revokeObjectURL(state.visual.url);
     const isImage = (file.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|heic)$/i.test(file.name || '');
     const url = URL.createObjectURL(file);
-    state.visual = { file, url, probe: null, isImage, probing: true };
+    state.visual = { file, url, probe: null, isImage, probing: true, failed: false };
 
     $('visualDrop').classList.add('is-loaded');
     $('visualEmpty').classList.add('hidden');
     $('visualLoaded').classList.remove('hidden');
-    $('visualFileName').textContent = file.name || 'archivo';
-    $('visualMeta').textContent = `${fmtSize(file.size)} · analizando…`;
+    $('visualFileName').textContent = file.name || 'file';
     $('visualFileIcon').setAttribute('href', isImage ? '#i-image' : '#i-film');
+    renderVisualMeta();
     hideNotice($('buildError'));
 
     const vid = $('srcVideo');
@@ -614,11 +642,12 @@
       const info = await probeFile(file);
       if (state.visual.file !== file) return; // se cambió mientras se analizaba
       state.visual.probe = info;
-      $('visualMeta').textContent = describeProbe(info, file);
+      renderVisualMeta();
       visualTrimmer.setTotal(!info.isStaticImage && info.duration > 0 ? info.duration : 0);
     } catch (err) {
       if (state.visual.file !== file) return;
-      $('visualMeta').textContent = `${fmtSize(file.size)} · no se pudo analizar`;
+      state.visual.failed = true;
+      renderVisualMeta();
       showNotice($('visualNotice'), { type: 'error', text: err.message });
     } finally {
       if (state.visual.file === file) {
@@ -630,7 +659,7 @@
 
   function clearVisual() {
     if (state.visual.url) URL.revokeObjectURL(state.visual.url);
-    state.visual = { file: null, url: null, probe: null, isImage: false, probing: false };
+    state.visual = { file: null, url: null, probe: null, isImage: false, probing: false, failed: false };
     const vid = $('srcVideo');
     vid.pause();
     vid.removeAttribute('src');
@@ -651,14 +680,14 @@
     if (!file) return;
     if (state.audio.url) URL.revokeObjectURL(state.audio.url);
     const url = URL.createObjectURL(file);
-    state.audio = { file, url, probe: null, probing: true };
+    state.audio = { file, url, probe: null, probing: true, failed: false };
 
     $('audioDrop').classList.add('is-loaded');
     $('audioEmpty').classList.add('hidden');
     $('audioLoaded').classList.remove('hidden');
     $('srcAudio').src = url;
     $('audioFileName').textContent = file.name || 'audio';
-    $('audioMeta').textContent = `${fmtSize(file.size)} · analizando…`;
+    renderAudioMeta();
     hideNotice($('audioNotice'));
     hideNotice($('buildError'));
     audioTrimmer.setMedia($('srcAudio'));
@@ -669,18 +698,16 @@
       const info = await probeFile(file);
       if (state.audio.file !== file) return;
       state.audio.probe = info;
+      renderAudioMeta();
       if (!info.hasAudio) {
-        $('audioMeta').textContent = `${fmtSize(file.size)} · sin pista de audio`;
-        showNotice($('audioNotice'), { type: 'error', text: 'Este archivo no contiene sonido. Elige otro.' });
+        showNotice($('audioNotice'), { type: 'error', text: t('audio.noSound') });
         return;
       }
-      const dur = info.audio?.duration || info.duration || 0;
-      const codec = (info.audio?.codec || 'audio').toUpperCase();
-      $('audioMeta').textContent = `${codec} · ${dur > 0 ? fmtSec(dur) : 'duración desconocida'} · ${fmtSize(file.size)}`;
-      audioTrimmer.setTotal(dur);
+      audioTrimmer.setTotal(info.audio?.duration || info.duration || 0);
     } catch (err) {
       if (state.audio.file !== file) return;
-      $('audioMeta').textContent = `${fmtSize(file.size)} · no se pudo analizar`;
+      state.audio.failed = true;
+      renderAudioMeta();
       showNotice($('audioNotice'), { type: 'error', text: err.message });
     } finally {
       if (state.audio.file === file) {
@@ -692,7 +719,7 @@
 
   function clearAudio() {
     if (state.audio.url) URL.revokeObjectURL(state.audio.url);
-    state.audio = { file: null, url: null, probe: null, probing: false };
+    state.audio = { file: null, url: null, probe: null, probing: false, failed: false };
     const a = $('srcAudio');
     a.pause();
     a.removeAttribute('src');
@@ -780,7 +807,7 @@
     } else if (kind === 'video') {
       if (state.mode === 'image-audio') setMode('anim-audio');
     } else if (kind === 'audio') {
-      toast('Ese archivo es un audio: suéltalo en la zona de audio.', 'err');
+      toast(t('route.audioHere'), 'err');
       return;
     }
     void loadVisual(file);
@@ -832,17 +859,17 @@
   async function startRecording() {
     if (state.rec) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      toast('Este navegador no permite grabar desde el micrófono.', 'err');
+      toast(t('rec.unsupported'), 'err');
       return;
     }
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
-      toast(`No se pudo acceder al micrófono: ${err.message}`, 'err');
+      toast(t('rec.denied', { msg: err.message }), 'err');
       return;
     }
-    const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
     const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     const chunks = [];
     const startedAt = Date.now();
@@ -869,7 +896,7 @@
     recorder.onstop = () => {
       clearInterval(rec.timer);
       cancelAnimationFrame(rec.raf);
-      stream.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((tr) => tr.stop());
       audioCtx?.close().catch(() => {});
       state.rec = null;
       $('recorder').classList.add('hidden');
@@ -877,18 +904,19 @@
       const type = recorder.mimeType || 'audio/webm';
       const blob = new Blob(chunks, { type });
       if (blob.size < 200) {
-        toast('La grabación está vacía. Inténtalo de nuevo.', 'err');
+        toast(t('rec.empty'), 'err');
         return;
       }
       const ext = type.includes('ogg') ? 'ogg' : 'webm';
-      const stamp = new Date().toLocaleTimeString('es-ES').replace(/:/g, '-');
-      void loadAudio(new File([blob], `grabacion-${stamp}.${ext}`, { type }));
-      toast('Grabación lista.');
+      const stamp = new Date().toLocaleTimeString(I18N.locale, { hour12: false }).replace(/:/g, '-');
+      void loadAudio(new File([blob], `${t('rec.file')}-${stamp}.${ext}`, { type }));
+      toast(t('rec.ready'));
     };
 
     recorder.start(200);
     $('btnRecord').disabled = true;
     $('recorder').classList.remove('hidden');
+    $('recTime').textContent = fmtSec(0);
     rec.timer = setInterval(() => {
       const sec = (Date.now() - startedAt) / 1000;
       $('recTime').textContent = fmtSec(sec);
@@ -915,9 +943,10 @@
   $('btnRecord').addEventListener('click', () => void startRecording());
   $('btnStopRecord').addEventListener('click', stopRecording);
 
-  $('volume').addEventListener('input', () => {
-    $('volumeOut').textContent = `${Math.round(Number($('volume').value) * 100)} %`;
-  });
+  function renderVolume() {
+    $('volumeOut').textContent = fmtPct(Math.round(Number($('volume').value) * 100));
+  }
+  $('volume').addEventListener('input', renderVolume);
 
   // =========================================================================
   // Crear sticker
@@ -925,34 +954,42 @@
   function validateBuild() {
     const v = state.visual;
     const a = state.audio;
-    if (!state.ffmpegOk) return 'FFmpeg no está instalado. Instálalo y vuelve a abrir SoundStick Studio.';
-    if (!v.file) return 'Primero elige un video, una imagen o un GIF.';
-    if (v.file.size > MAX_UPLOAD_BYTES) return 'El archivo visual supera el límite de 80 MB.';
-    if (v.probing) return 'Espera un momento: el archivo todavía se está analizando.';
-    if (state.rec) return 'Termina la grabación antes de crear el sticker.';
+    if (!state.ffmpegOk) return t('validate.ffmpeg');
+    if (!v.file) return t('validate.noVisual');
+    if (v.file.size > MAX_UPLOAD_BYTES) return t('validate.visualTooBig');
+    if (v.probing) return t('validate.probing');
+    if (state.rec) return t('validate.recording');
     if (state.mode === 'video') {
-      if (v.probe?.isStaticImage) return 'Una imagen fija necesita un audio aparte: usa el modo «Imagen + audio».';
-      if (v.probe && !v.probe.hasAudio) return 'Este video no tiene sonido. Usa «GIF / video + otro audio» para ponerle uno.';
+      if (v.probe?.isStaticImage) return t('validate.stillNeedsAudio');
+      if (v.probe && !v.probe.hasAudio) return t('validate.videoNoSound');
     } else {
-      if (!a.file) return 'Añade un archivo de audio o graba uno con el micrófono.';
-      if (a.file.size > MAX_UPLOAD_BYTES) return 'El audio supera el límite de 80 MB.';
-      if (a.probing) return 'Espera un momento: el audio todavía se está analizando.';
-      if (a.probe && !a.probe.hasAudio) return 'El archivo de audio elegido no tiene sonido.';
+      if (!a.file) return t('validate.noAudio');
+      if (a.file.size > MAX_UPLOAD_BYTES) return t('validate.audioTooBig');
+      if (a.probing) return t('validate.audioProbing');
+      if (a.probe && !a.probe.hasAudio) return t('validate.audioNoSound');
     }
     return null;
   }
 
   function setProgress(pct, label) {
-    $('buildFill').style.width = `${Math.max(2, Math.min(100, pct))}%`;
+    const ratio = Math.max(2, Math.min(100, pct)) / 100;
+    $('buildFill').style.transform = `scaleX(${ratio})`;
     if (label) $('buildStage').textContent = label;
+  }
+
+  function stageLabel(p) {
+    const key = `stage.${p.stage}`;
+    const base = t(key);
+    if (base === key) return p.label || '';
+    return base + (p.attempt > 1 ? t('stage.attempt', { n: p.attempt }) : '');
   }
 
   function setBuilding(on) {
     const btn = $('btnBuild');
     if (on) {
-      setBusy(btn, true, 'Creando sticker…');
+      setBusy(btn, true, t('build.busy'));
       $('buildProgress').classList.remove('hidden');
-      setProgress(3, 'Subiendo archivos…');
+      setProgress(3, t('build.uploading'));
       const started = Date.now();
       $('buildElapsed').textContent = '0 s';
       state.build.timer = setInterval(() => {
@@ -1021,11 +1058,11 @@
 
     try {
       const { sticker } = await api('/api/stickers/build', { method: 'POST', body: fd });
-      setProgress(100, '¡Listo!');
+      setProgress(100, t('build.done'));
       if (!state.library.some((i) => i.id === sticker.id)) state.library.unshift(sticker);
       renderLibrary();
       selectSticker(sticker, { scroll: true });
-      toast('¡Sticker creado! Tócalo en la vista previa para oírlo.');
+      toast(t('build.created'));
     } catch (err) {
       showNotice($('buildError'), { type: 'error', text: err.message });
       toast(err.message, 'err');
@@ -1045,33 +1082,34 @@
     );
   }
 
-  function chip(text, kind = '', iconName = null, title = null) {
-    return el('span', { className: `chip${kind ? ` chip-${kind}` : ''}`, title }, iconName ? icon(iconName) : null, text);
-  }
-
   function renderPreviewInfo() {
     const s = state.active;
     if (!s) return;
     $('previewTitle').textContent = s.title || s.id;
     $('previewTitle').title = s.title || s.id;
     $('previewDate').textContent = relTime(s.createdAt);
+    $('previewClock').textContent = new Date(s.createdAt || Date.now()).toLocaleTimeString(I18N.locale, { hour: 'numeric', minute: '2-digit' });
+
     const v = s.visual || {};
     const a = s.audio || {};
-    const chips = [
-      chip(`${v.width || 512}×${v.height || 512}`),
-      chip(`WebP ${fmtKb(v.sizeBytes)}`),
-      chip(v.fps ? `${v.fps} fps` : `${v.frames || 1} ${v.frames === 1 ? 'cuadro' : 'cuadros'}`),
-      chip(`Opus ${a.kbps || 32} kbps ${a.channels === 2 ? 'estéreo' : 'mono'}`),
-      chip(fmtSec(a.duration || a.seconds || 1)),
-      chip(s.emojis?.join(' ') || s.emoji || '🔊')
-    ];
+    const frames = v.fps ? `${v.fps} fps` : v.frames === 1 || !v.frames ? t('spec.frame') : t('spec.frames', { n: v.frames });
+    $('previewSpecs').textContent = [
+      `${v.width || 512}×${v.height || 512}`,
+      `WebP ${fmtKb(v.sizeBytes)}`,
+      frames,
+      `Opus ${a.kbps || 32} kbps ${a.channels === 2 ? t('spec.stereo') : t('spec.mono')}`,
+      fmtSec(a.duration || a.seconds || 1),
+      s.emojis?.join(' ') || s.emoji || '🔊'
+    ].join(' · ');
+
+    const checks = [];
     if (s.verified?.exifSoundSha256Match) {
-      chips.push(chip('Audio vinculado', 'ok', 'check', 'El EXIF del WebP contiene el sound-sha256 del audio'));
+      checks.push(el('span', { className: 'check check-ok', title: t('preview.linkedTitle') }, icon('check'), t('preview.linked')));
     }
     if (s.verified && s.verified.webpUnderBudget === false) {
-      chips.push(chip('Supera el peso elegido', 'warn', 'alert', 'El WebP pesa más que el límite configurado; prueba un tramo más corto'));
+      checks.push(el('span', { className: 'check check-warn', title: t('preview.overBudgetTitle') }, icon('alert'), t('preview.overBudget')));
     }
-    $('previewChips').replaceChildren(...chips);
+    $('previewChecks').replaceChildren(...checks);
   }
 
   function selectSticker(item, { scroll = false } = {}) {
@@ -1088,7 +1126,6 @@
     $('previewAudio').src = `/api/stickers/${item.id}/ogg?v=${v}`;
     $('dlWebp').href = `/api/stickers/${item.id}/webp?download=1`;
     $('dlOgg').href = `/api/stickers/${item.id}/ogg?download=1`;
-    $('previewClock').textContent = new Date(item.createdAt || Date.now()).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     $('waveTime').textContent = fmtClock(item.audio?.duration || item.audio?.seconds || 0);
     renderWaveform(item.audio?.waveform);
     renderPreviewInfo();
@@ -1113,7 +1150,9 @@
     $('previewBubble').classList.toggle('playing', playing);
     $('previewPlayIcon').setAttribute('href', playing ? '#i-pause' : '#i-play');
     $('btnPlayIcon').setAttribute('href', playing ? '#i-pause' : '#i-play');
-    $('btnPlay').setAttribute('aria-label', playing ? 'Detener' : 'Reproducir');
+    const label = playing ? t('preview.stop') : t('preview.play');
+    $('btnPlay').setAttribute('aria-label', label);
+    $('previewBubble').setAttribute('aria-label', label);
   }
 
   function stopPreview() {
@@ -1136,7 +1175,7 @@
     // Reiniciar la animación a la vez que el audio
     $('previewImg').src = `/api/stickers/${state.active.id}/webp?v=${state.active.createdAt}&play=${Date.now()}`;
     audio.currentTime = 0;
-    audio.play().catch((err) => toast(`No se pudo reproducir: ${err.message}`, 'err'));
+    audio.play().catch((err) => toast(t('play.failed', { msg: err.message }), 'err'));
   }
 
   $('previewBubble').addEventListener('click', togglePreview);
@@ -1166,7 +1205,7 @@
     const s = state.active;
     if (!s) return;
     const btn = $('btnSaveEdit');
-    setBusy(btn, true, 'Guardando…');
+    setBusy(btn, true, t('common.saving'));
     try {
       const { sticker } = await postJson(
         `/api/stickers/${s.id}`,
@@ -1185,7 +1224,7 @@
       }
       renderLibrary();
       $('editDialog').close();
-      toast('Datos actualizados.');
+      toast(t('edit.done'));
     } catch (err) {
       toast(err.message, 'err');
     } finally {
@@ -1195,8 +1234,8 @@
 
   async function deleteSticker(item) {
     const ok = await confirmAction({
-      title: '¿Eliminar este sticker?',
-      text: `«${item.title || item.id}» se borrará de la biblioteca de este ordenador. Los stickers que ya hayas enviado por WhatsApp no se ven afectados.`
+      title: t('delete.title'),
+      text: t('delete.text', { name: item.title || item.id })
     });
     if (!ok) return;
     try {
@@ -1207,7 +1246,7 @@
         selectSticker(state.library[Math.min(idx, state.library.length - 1)] || null);
       }
       renderLibrary();
-      toast('Sticker eliminado.');
+      toast(t('delete.done'));
     } catch (err) {
       toast(err.message, 'err');
     }
@@ -1217,6 +1256,13 @@
   // =========================================================================
   // Envío por WhatsApp
   // =========================================================================
+  const targetLabel = (target) => (target.isSelf ? t('send.you') : target.name);
+
+  function myName() {
+    const me = state.wa.me || {};
+    return me.name || (me.phone ? `+${me.phone}` : 'WhatsApp');
+  }
+
   function updateSendUI() {
     const connected = state.wa.phase === 'open';
     const hasSticker = Boolean(state.active);
@@ -1226,35 +1272,30 @@
     if (!state.sending) {
       $('btnSendSelf').disabled = !hasSticker;
       $('btnSendTarget').disabled = !hasSticker || !state.target;
-      $('sendTargetLabel').textContent = state.target ? `Enviar a ${state.target.label}` : 'Elige un chat';
+      $('sendTargetLabel').textContent = state.target ? t('send.to', { name: targetLabel(state.target) }) : t('send.choose');
     }
 
-    const me = state.wa.me;
-    $('sendSub').textContent = connected
-      ? `Conectado como ${me?.name || (me?.phone ? `+${me.phone}` : 'tu cuenta')}`
-      : 'Desde tu propia cuenta, como dispositivo vinculado';
-    if (connected && !hasSticker) $('sendSub').textContent += ' · crea o elige un sticker';
+    let sub = connected ? t('send.subOnline', { name: myName() }) : t('send.subOffline');
+    if (connected && !hasSticker) sub += t('send.pickFirst');
+    $('sendSub').textContent = sub;
   }
 
-  async function sendTo(target, label, button) {
+  async function sendTo(target, button) {
     if (!state.active) {
-      toast('Crea o elige un sticker primero.', 'err');
+      toast(t('send.needSticker'), 'err');
       return;
     }
+    const isSelf = target === 'self';
+    const label = isSelf ? t('send.you') : targetLabel(state.target);
     state.sending = true;
     $('btnSendSelf').disabled = true;
     $('btnSendTarget').disabled = true;
-    setBusy(button, true, 'Enviando…');
-    showNotice($('sendStatus'), { type: 'info', text: `Subiendo el sticker y su audio a WhatsApp y enviándolo a ${label}…` });
+    setBusy(button, true, t('send.sending'));
+    showNotice($('sendStatus'), { type: 'info', text: t('send.uploading', { name: label }) });
     try {
-      await postJson(`/api/stickers/${state.active.id}/send`, { target });
-      showNotice($('sendStatus'), {
-        type: 'ok',
-        text: target === 'self'
-          ? 'Enviado a tu chat «Tú». En el móvil, mantén pulsado el sticker y añádelo a favoritos.'
-          : `Enviado a ${label}.`
-      });
-      toast(`Sticker enviado a ${label}.`);
+      await postJson(`/api/stickers/${state.active.id}/send`, { target: isSelf ? 'self' : state.target.jid });
+      showNotice($('sendStatus'), { type: 'ok', text: isSelf ? t('send.doneSelf') : t('send.done', { name: label }) });
+      toast(t('send.toast', { name: label }));
     } catch (err) {
       showNotice($('sendStatus'), { type: 'error', text: err.message });
       toast(err.message, 'err');
@@ -1265,9 +1306,9 @@
     }
   }
 
-  $('btnSendSelf').addEventListener('click', () => sendTo('self', 'ti', $('btnSendSelf')));
+  $('btnSendSelf').addEventListener('click', () => sendTo('self', $('btnSendSelf')));
   $('btnSendTarget').addEventListener('click', () => {
-    if (state.target) sendTo(state.target.jid, state.target.label, $('btnSendTarget'));
+    if (state.target) sendTo(state.target.isSelf ? 'self' : 'target', $('btnSendTarget'));
   });
 
   function chatAvatar(c) {
@@ -1289,6 +1330,7 @@
       matches = matches.filter(
         (c) =>
           (c.displayName || '').toLowerCase().includes(query) ||
+          (c.isSelf && t('chat.selfName').toLowerCase().includes(query)) ||
           (digits.length >= 3 && (c.phone || '').includes(digits)) ||
           (c.jid || '').toLowerCase().includes(query)
       );
@@ -1303,28 +1345,20 @@
     items.push(...matches.slice(0, LIMIT));
 
     if (!items.length) {
-      list.replaceChildren(
-        el('li', {
-          className: 'chat-empty',
-          textContent: query
-            ? 'Sin resultados. Escribe un número con prefijo de país para enviarlo directamente.'
-            : 'Aún no hay chats. Pulsa «Actualizar grupos» o escribe un número.'
-        })
-      );
+      list.replaceChildren(el('li', { className: 'chat-empty', textContent: query ? t('chat.noResults') : t('chat.none') }));
     } else {
       list.replaceChildren(
         ...items.map((c) => {
           const selected = state.target?.jid === c.jid;
           const sub = c.isSelf
-            ? 'Tu propio chat'
+            ? t('chat.selfSub')
             : c.isPhone
-              ? 'Enviar a este número'
+              ? t('chat.phoneSub')
               : c.isGroup
-                ? 'Grupo'
+                ? t('chat.group')
                 : c.phone
                   ? `+${c.phone}`
-                  : 'Contacto';
-          const label = c.isSelf ? 'ti' : c.displayName;
+                  : t('chat.contact');
           return el('li', { role: 'presentation' },
             el('button', {
               type: 'button',
@@ -1332,14 +1366,14 @@
               role: 'option',
               'aria-selected': String(selected),
               onclick: () => {
-                state.target = { jid: c.jid, label };
+                state.target = { jid: c.jid, isSelf: Boolean(c.isSelf), name: c.displayName };
                 renderChats();
                 updateSendUI();
               }
             },
             chatAvatar(c),
             el('span', { className: 'chat-item-text' },
-              el('strong', { textContent: c.isSelf ? 'Tú (chat propio)' : c.displayName }),
+              el('strong', { textContent: c.isSelf ? t('chat.selfName') : c.displayName }),
               el('span', { textContent: sub })
             ),
             icon('check', 'icon check'))
@@ -1350,20 +1384,20 @@
 
     const total = state.chats.length;
     $('chatCount').textContent = query
-      ? `${matches.length} de ${total} chats`
-      : `${total} ${total === 1 ? 'chat' : 'chats'}${total > LIMIT ? ` · mostrando ${LIMIT}` : ''}`;
+      ? t('chat.countFiltered', { n: matches.length, total })
+      : (total === 1 ? t('chat.count1') : t('chat.countN', { n: total })) + (total > LIMIT ? t('chat.showing', { n: LIMIT }) : '');
   }
 
   $('chatSearch').addEventListener('input', renderChats);
 
   $('btnRefreshGroups').addEventListener('click', async () => {
     const btn = $('btnRefreshGroups');
-    setBusy(btn, true, 'Actualizando…');
+    setBusy(btn, true, t('send.refreshing'));
     try {
       const { count, chats } = await api('/api/whatsapp/refresh-groups', { method: 'POST' });
       state.chats = chats || [];
       renderChats();
-      toast(`${count} ${count === 1 ? 'grupo sincronizado' : 'grupos sincronizados'}.`);
+      toast(count === 1 ? t('groups.synced1') : t('groups.syncedN', { n: count }));
     } catch (err) {
       toast(err.message, 'err');
     } finally {
@@ -1374,34 +1408,26 @@
   // =========================================================================
   // Cuenta de WhatsApp (vinculación)
   // =========================================================================
-  const PHASE_LABEL = {
-    open: 'Conectado',
-    connecting: 'Conectando…',
-    qr: 'Esperando vinculación',
-    logged_out: 'Sesión cerrada',
-    replaced: 'Abierto en otro sitio',
-    disconnected: 'Vincular WhatsApp'
-  };
-
   function renderWhatsApp(wa) {
     const prevPhase = state.wa.phase;
     state.wa = wa || { phase: 'disconnected' };
     const phase = state.wa.phase || 'disconnected';
     const me = state.wa.me || {};
-    const myName = me.name || (me.phone ? `+${me.phone}` : 'WhatsApp');
+    const name = myName();
+    const connected = phase === 'open';
 
     $('waChip').dataset.phase = phase;
-    $('waChipText').textContent = phase === 'open' ? myName : PHASE_LABEL[phase] || phase;
-    $('waChip').title = phase === 'open' ? `Conectado como ${myName}` : 'Cuenta de WhatsApp';
+    const phaseKey = `phase.${phase}`;
+    $('waChipText').textContent = connected ? name : t(phaseKey) === phaseKey ? phase : t(phaseKey);
+    $('waChip').title = connected ? t('send.subOnline', { name }) : t('wa.title');
 
-    const connected = phase === 'open';
     $('waOnline').classList.toggle('hidden', !connected);
     $('waOffline').classList.toggle('hidden', connected);
     if (connected) {
-      $('waName').textContent = myName;
+      $('waName').textContent = name;
       $('waPhone').textContent = me.phone ? `+${me.phone}` : '';
       $('waAvatar').textContent = initials(me.name || me.phone);
-      $('waAvatar').style.setProperty('--hue', hueFor(me.id || myName));
+      $('waAvatar').style.setProperty('--hue', hueFor(me.id || name));
     }
 
     const showQr = phase === 'qr' && state.wa.qrDataUrl;
@@ -1409,8 +1435,7 @@
     if (showQr) $('qrImage').src = state.wa.qrDataUrl;
     $('qrLoading').classList.toggle('hidden', !(phase === 'connecting' || (phase === 'qr' && !showQr)));
     $('qrPlaceholder').classList.toggle('hidden', ['qr', 'connecting', 'open'].includes(phase));
-    const connectLabel = { logged_out: 'Volver a vincular', replaced: 'Usar aquí de nuevo' }[phase] || 'Mostrar código QR';
-    $('btnWaConnect').lastChild.textContent = ` ${connectLabel}`;
+    $('btnWaConnectLabel').textContent = t({ logged_out: 'wa.relink', replaced: 'wa.useHere' }[phase] || 'wa.showQr');
 
     if (state.wa.lastError && !connected) {
       showNotice($('waError'), { type: phase === 'connecting' ? 'warn' : 'error', text: state.wa.lastError });
@@ -1424,7 +1449,7 @@
     }
 
     if (state.initialized && prevPhase !== 'open' && connected) {
-      toast(`WhatsApp conectado como ${myName}.`);
+      toast(t('wa.connectedToast', { name }));
       if ($('waDialog').open) setTimeout(() => $('waDialog').close(), 900);
     }
 
@@ -1452,10 +1477,10 @@
 
   document.querySelectorAll('#waDialog .tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('#waDialog .tab').forEach((t) => {
-        const on = t === tab;
-        t.classList.toggle('active', on);
-        t.setAttribute('aria-selected', String(on));
+      document.querySelectorAll('#waDialog .tab').forEach((other) => {
+        const on = other === tab;
+        other.classList.toggle('active', on);
+        other.setAttribute('aria-selected', String(on));
       });
       document.querySelectorAll('#waDialog .tab-panel').forEach((p) => {
         p.classList.toggle('hidden', p.dataset.panel !== tab.dataset.tab);
@@ -1467,12 +1492,12 @@
   $('btnPairingCode').addEventListener('click', async () => {
     const phone = $('pairingPhone').value.replace(/\D/g, '');
     if (phone.length < 7) {
-      toast('Escribe tu número completo con el prefijo del país (sin «+»).', 'err');
+      toast(t('wa.phoneTooShort'), 'err');
       $('pairingPhone').focus();
       return;
     }
     const btn = $('btnPairingCode');
-    setBusy(btn, true, 'Pidiendo código…');
+    setBusy(btn, true, t('wa.gettingCode'));
     $('pairingResult').classList.add('hidden');
     try {
       const { code } = await postJson('/api/whatsapp/pairing-code', { phone });
@@ -1494,23 +1519,19 @@
   $('btnWaDisconnect').addEventListener('click', async () => {
     try {
       await api('/api/whatsapp/disconnect', { method: 'POST' });
-      toast('Desconectado. Tu sesión sigue guardada para volver a conectar.');
+      toast(t('wa.disconnected'));
     } catch (err) {
       toast(err.message, 'err');
     }
   });
 
   $('btnWaLogout').addEventListener('click', async () => {
-    const ok = await confirmAction({
-      title: '¿Cerrar sesión de WhatsApp?',
-      text: 'SoundStick Studio se desvinculará de tu cuenta y se borrará la sesión guardada en este ordenador. Para volver a usarlo tendrás que escanear el QR otra vez.',
-      ok: 'Cerrar sesión'
-    });
+    const ok = await confirmAction({ title: t('wa.logoutTitle'), text: t('wa.logoutText'), ok: t('wa.logoutOk') });
     if (!ok) return;
     try {
       await api('/api/whatsapp/logout', { method: 'POST' });
       state.target = null;
-      toast('Sesión cerrada.');
+      toast(t('wa.loggedOut'));
     } catch (err) {
       toast(err.message, 'err');
     }
@@ -1527,11 +1548,12 @@
 
   function libraryCard(item) {
     const connected = state.wa.phase === 'open';
+    const name = item.title || item.id;
     const card = el('div', {
       className: `lib-card${state.active?.id === item.id ? ' selected' : ''}`,
       tabindex: '0',
       role: 'button',
-      'aria-label': `Ver ${item.title || item.id}`,
+      'aria-label': t('library.view', { name }),
       dataset: { id: item.id },
       onclick: () => selectSticker(item, { scroll: true }),
       onkeydown: (e) => {
@@ -1547,12 +1569,12 @@
       actions.appendChild(
         el('button', {
           type: 'button',
-          title: 'Enviármelo a mí',
-          'aria-label': 'Enviármelo a mí',
+          title: t('send.self'),
+          'aria-label': t('send.self'),
           onclick: (e) => {
             e.stopPropagation();
             selectSticker(item);
-            sendTo('self', 'ti', $('btnSendSelf'));
+            sendTo('self', $('btnSendSelf'));
           }
         }, icon('send'))
       );
@@ -1561,8 +1583,8 @@
       el('button', {
         type: 'button',
         className: 'danger',
-        title: 'Eliminar',
-        'aria-label': 'Eliminar sticker',
+        title: t('action.delete'),
+        'aria-label': t('library.deleteAria'),
         onclick: (e) => {
           e.stopPropagation();
           deleteSticker(item);
@@ -1571,13 +1593,13 @@
     );
 
     card.append(
-      el('div', { className: 'lib-thumb checkerboard' },
+      el('div', { className: 'lib-thumb' },
         el('img', { src: `/api/stickers/${item.id}/webp?v=${item.createdAt || 0}`, alt: '', loading: 'lazy', draggable: 'false' }),
         el('span', { className: 'lib-badge' }, icon('volume'), fmtSec(item.audio?.duration || item.audio?.seconds || 1)),
         actions
       ),
       el('div', { className: 'lib-body' },
-        el('div', { className: 'lib-title', textContent: item.title || item.id, title: item.title || item.id }),
+        el('span', { className: 'lib-title', textContent: name, title: name }),
         el('div', { className: 'lib-meta', textContent: `${relTime(item.createdAt)} · ${fmtKb(item.visual?.sizeBytes)}` })
       )
     );
@@ -1585,7 +1607,8 @@
   }
 
   function renderLibrary() {
-    const query = $('libSearch').value.trim().toLowerCase();
+    const raw = $('libSearch').value.trim();
+    const query = raw.toLowerCase();
     const items = query
       ? state.library.filter((i) =>
           [i.title, i.packName, i.publisher, i.emoji].some((f) => String(f || '').toLowerCase().includes(query))
@@ -1595,11 +1618,10 @@
     $('libCount').textContent = String(state.library.length);
     $('libraryGrid').replaceChildren(...items.map(libraryCard));
     const empty = items.length === 0;
+    $('libraryGrid').classList.toggle('hidden', empty);
     $('libraryEmpty').classList.toggle('hidden', !empty);
     if (empty) {
-      $('libraryEmpty').firstElementChild.textContent = state.library.length
-        ? `Ningún sticker coincide con «${$('libSearch').value.trim()}».`
-        : 'Los stickers que crees aparecerán aquí para volver a enviarlos cuando quieras.';
+      $('libraryEmpty').textContent = state.library.length ? t('library.noMatch', { q: raw }) : t('library.empty');
     }
   }
   $('libSearch').addEventListener('input', renderLibrary);
@@ -1632,12 +1654,12 @@
   function renderLogs() {
     const box = $('activityLog');
     if (!state.logs.length) {
-      box.textContent = 'Sin actividad todavía.';
+      box.textContent = t('settings.logEmpty');
       return;
     }
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
     box.textContent = state.logs
-      .map((l) => `[${new Date(l.ts).toLocaleTimeString('es-ES')}] ${l.level === 'info' ? '' : `${l.level.toUpperCase()}: `}${l.text}`)
+      .map((l) => `[${new Date(l.ts).toLocaleTimeString(I18N.locale)}] ${l.level === 'info' ? '' : `${l.level.toUpperCase()}: `}${l.text}`)
       .join('\n');
     if (atBottom) box.scrollTop = box.scrollHeight;
   }
@@ -1652,7 +1674,7 @@
 
   $('btnSaveSettings').addEventListener('click', async () => {
     const btn = $('btnSaveSettings');
-    setBusy(btn, true, 'Guardando…');
+    setBusy(btn, true, t('common.saving'));
     try {
       const { settings } = await postJson('/api/settings', {
         packName: $('cfgPackName').value,
@@ -1666,12 +1688,48 @@
       applySettings(settings);
       fillSettingsForm();
       $('settingsSaved').classList.remove('hidden');
-      toast('Ajustes guardados.');
+      toast(t('settings.savedToast'));
     } catch (err) {
       toast(err.message, 'err');
     } finally {
       setBusy(btn, false);
     }
+  });
+
+  // =========================================================================
+  // Idioma
+  // =========================================================================
+  /** Vuelve a pintar los textos que se generan desde el código. */
+  function refreshTexts() {
+    setMode(state.mode);
+    visualTrimmer.refresh();
+    audioTrimmer.refresh();
+    renderVisualMeta();
+    renderAudioMeta();
+    renderVolume();
+    if (state.rec) $('recTime').textContent = fmtSec(0);
+    if (state.active) {
+      renderPreviewInfo();
+      setPlayingUI(!$('previewAudio').paused);
+    }
+    renderChats();
+    renderLibrary();
+    renderWhatsApp(state.wa);
+    renderLogs();
+  }
+
+  function syncServerLanguage() {
+    postJson('/api/settings', { language: I18N.lang })
+      .then(({ settings }) => {
+        state.settings = settings || state.settings;
+      })
+      .catch(() => {});
+  }
+
+  $('btnLang').addEventListener('click', () => {
+    I18N.setLang(I18N.lang === 'es' ? 'en' : 'es');
+    refreshTexts();
+    syncServerLanguage(); // los mensajes del servidor (errores, registro) también cambian de idioma
   });
 
   // =========================================================================
@@ -1692,6 +1750,7 @@
     renderChats();
     renderLibrary();
     if (first && state.library.length && !state.active) selectSticker(state.library[0]);
+    return status;
   }
 
   function connectEvents() {
@@ -1749,17 +1808,19 @@
       if ($('settingsDialog').open) renderLogs();
     });
     on('progress', (p) => {
-      if (state.build && p.id === state.build.id) setProgress(p.pct, p.label);
+      if (state.build && p.id === state.build.id) setProgress(p.pct, stageLabel(p));
     });
   }
 
   async function init() {
     setMode('video');
     renderWaveform([]);
+    renderVolume();
     try {
-      await loadStatus({ first: true });
+      const status = await loadStatus({ first: true });
+      if (status.settings?.language !== I18N.lang) syncServerLanguage();
     } catch (err) {
-      toast(`No se pudo cargar el estado inicial: ${err.message}`, 'err');
+      toast(t('init.failed', { msg: err.message }), 'err');
     }
     state.initialized = true;
     connectEvents();

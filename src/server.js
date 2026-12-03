@@ -8,8 +8,10 @@ import {
   SERVER_HOST,
   SERVER_PORT,
   cleanupStaleTmp,
-  ensureDataDirs
+  ensureDataDirs,
+  loadSettings
 } from './config.js';
+import { tr } from './i18n.js';
 import { checkFfmpeg } from './media/ffmpeg.js';
 import { StickerLibrary } from './storage/library.js';
 import { WhatsAppClient } from './whatsapp/client.js';
@@ -17,6 +19,7 @@ import { createRequestHandler } from './api/routes.js';
 
 export function createApp({ autoConnect = false, libraryDir = undefined } = {}) {
   ensureDataDirs();
+  loadSettings(); // aplica el idioma guardado a los mensajes del servidor
   const library = new StickerLibrary(libraryDir);
   const whatsapp = new WhatsAppClient({ library });
   const router = createRequestHandler({ whatsapp, library });
@@ -63,15 +66,16 @@ if (isMain) {
   const url = `http://${browserHost}:${SERVER_PORT}`;
 
   ensureDataDirs();
+  loadSettings();
   cleanupStaleTmp();
 
   const ffmpeg = await checkFfmpeg();
   if (!ffmpeg.ok) {
     console.warn('');
-    console.warn('⚠️  No se encontró FFmpeg/FFprobe en el PATH. Sin FFmpeg no se pueden crear stickers.');
+    console.warn(tr('⚠️  No se encontró FFmpeg/FFprobe en el PATH. Sin FFmpeg no se pueden crear stickers.', '⚠️  FFmpeg/FFprobe not found on PATH. Stickers cannot be created without FFmpeg.'));
     console.warn('    Windows:  winget install -e --id Gyan.FFmpeg');
     console.warn('    macOS:    brew install ffmpeg');
-    console.warn('    Linux:    sudo apt install ffmpeg   (o el gestor de tu distribución)');
+    console.warn(tr('    Linux:    sudo apt install ffmpeg   (o el gestor de tu distribución)', '    Linux:    sudo apt install ffmpeg   (or your distro package manager)'));
     console.warn('');
   } else {
     console.log(`🎬 ${ffmpeg.ffmpeg}`);
@@ -82,13 +86,13 @@ if (isMain) {
   app.server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
       console.error('');
-      console.error(`❌ El puerto ${SERVER_PORT} ya está en uso.`);
-      console.error('   Probablemente SoundStick Studio ya está abierto en otra ventana.');
-      console.error(`   Ábrelo en ${url} o usa otro puerto: PORT=4000 npm start`);
+      console.error(tr(`❌ El puerto ${SERVER_PORT} ya está en uso.`, `❌ Port ${SERVER_PORT} is already in use.`));
+      console.error(tr('   Probablemente SoundStick Studio ya está abierto en otra ventana.', '   SoundStick Studio is probably already open in another window.'));
+      console.error(tr(`   Ábrelo en ${url} o usa otro puerto: PORT=4000 npm start`, `   Open ${url} or use another port: PORT=4000 npm start`));
       console.error('');
       if (shouldOpenBrowser) openBrowser(url);
     } else {
-      console.error('❌ No se pudo iniciar el servidor:', err.message);
+      console.error(tr('❌ No se pudo iniciar el servidor:', '❌ Could not start the server:'), err.message);
     }
     process.exit(1);
   });
@@ -97,15 +101,15 @@ if (isMain) {
     console.log('');
     console.log('======================================================');
     console.log(`  🔊 SoundStick Studio v${APP_VERSION}`);
-    console.log(`  🌐 Abre en tu navegador: ${url}`);
-    console.log(`  📁 Datos locales: ${DATA_DIR}`);
-    console.log('  ⏹  Pulsa Ctrl+C para cerrar');
+    console.log(tr(`  🌐 Abre en tu navegador: ${url}`, `  🌐 Open in your browser: ${url}`));
+    console.log(tr(`  📁 Datos locales: ${DATA_DIR}`, `  📁 Local data: ${DATA_DIR}`));
+    console.log(tr('  ⏹  Pulsa Ctrl+C para cerrar', '  ⏹  Press Ctrl+C to quit'));
     console.log('======================================================');
     console.log('');
     if (!isLoopbackHost(SERVER_HOST)) {
-      console.warn(`⚠️  Escuchando en ${SERVER_HOST}: cualquier equipo de tu red podrá usar esta app`);
-      console.warn('    (y enviar mensajes desde tu WhatsApp vinculado). No hay contraseña.');
-      console.warn('    Si no lo necesitas, arranca sin HOST para usar solo 127.0.0.1.');
+      console.warn(tr(`⚠️  Escuchando en ${SERVER_HOST}: cualquier equipo de tu red podrá usar esta app`, `⚠️  Listening on ${SERVER_HOST}: any device on your network can use this app`));
+      console.warn(tr('    (y enviar mensajes desde tu WhatsApp vinculado). No hay contraseña.', '    (and send messages from your linked WhatsApp). There is no password.'));
+      console.warn(tr('    Si no lo necesitas, arranca sin HOST para usar solo 127.0.0.1.', '    If you do not need this, start without HOST to use 127.0.0.1 only.'));
       console.warn('');
     }
     if (shouldOpenBrowser) {
@@ -117,7 +121,7 @@ if (isMain) {
   const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log('\nCerrando SoundStick Studio…');
+    console.log(tr('\nCerrando SoundStick Studio…', '\nClosing SoundStick Studio…'));
     const force = setTimeout(() => process.exit(0), 3000);
     force.unref();
     try {

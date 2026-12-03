@@ -4,88 +4,89 @@
 
 # SoundStick Studio
 
-**Crea stickers con sonido para WhatsApp a partir de tus videos, GIFs, imágenes y audios, y envíalos desde tu cuenta normal.**
+**Turn your videos, GIFs, images and audio into WhatsApp stickers with sound, and send them from your regular account.**
 
-Todo se hace en tu ordenador. Sin WhatsApp Business, sin betas y sin servidores de terceros.
+Everything runs on your computer. No WhatsApp Business, no betas, no third-party servers.
 
 [![Node.js ≥ 22](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![FFmpeg](https://img.shields.io/badge/requiere-FFmpeg-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/download.html)
-[![Windows · macOS · Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey)](#instalación)
-[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
+[![FFmpeg](https://img.shields.io/badge/requires-FFmpeg-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/download.html)
+[![Windows · macOS · Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey)](#installation)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Español** · [English](README.en.md)
+[Español](README.es.md) · **English**
 
 <br />
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png" />
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png" />
-  <img src="docs/screenshot-dark.png" alt="Captura de SoundStick Studio: creador de stickers a la izquierda y vista previa estilo WhatsApp a la derecha" width="900" />
+  <img src="docs/screenshot-dark.png" alt="SoundStick Studio screenshot: sticker creator on the left and a WhatsApp-style preview on the right" width="900" />
 </picture>
 
 </div>
 
 ---
 
-## Qué puedes hacer
+## What you can do
 
-- **Tres formas de crear un sticker**
-  - 🎬 **Video con sonido**: usa el audio original del video (MP4, MOV, WebM, MKV…).
-  - 🖼️ **Imagen + audio**: una foto o un PNG transparente con el sonido que quieras, o grabado con el micrófono.
-  - 🎞️ **GIF / video + otro audio**: cambia el sonido de una animación y elige cómo encajar las duraciones (repetir, congelar el último cuadro, cortar al audio o dejarlas como están).
-- **Recorta el tramo exacto** arrastrando sobre la línea de tiempo y ajusta el **encuadre** (completo, centrado, arriba, abajo…) viendo el resultado al momento.
-- **Escúchalo antes de enviarlo** en una vista previa que imita el chat de WhatsApp.
-- **Envíalo con un clic** a tu propio chat, a un contacto, a un grupo o a cualquier número.
-- **Biblioteca local**: todo lo que creas se guarda para reenviarlo, renombrarlo, cambiar el pack o el emoji, o descargar el `.webp` y el `.ogg`.
-- **Auto-Bot opcional**: mándate un video al chat propio desde el móvil y el ordenador te responde con el sticker listo.
-- Tema claro y oscuro, y diseño que se adapta a pantallas pequeñas.
+- **Three ways to make a sticker**
+  - **Video with sound**: uses the video's own audio (MP4, MOV, WebM, MKV…).
+  - **Image + audio**: a photo or transparent PNG with any sound you like, or one recorded with your microphone.
+  - **GIF + other audio**: replace an animation's sound and choose how to match the lengths (loop, hold the last frame, cut to the audio, or leave both as they are).
+- **Trim the exact segment** by dragging on the timeline, and pick the **framing** (whole, crop center, top, bottom…) with a live preview.
+- **Listen before sending** in a preview that looks like a WhatsApp chat.
+- **Send it in one click** to your own chat, a contact, a group, or any phone number.
+- **Local library**: everything you make is saved so you can resend it, rename it, change the pack or emoji, or download the `.webp` and `.ogg`.
+- **Optional Auto-Bot**: send a video to your own chat from your phone and your computer replies with the finished sticker.
+- **English and Spanish interface**: it follows your browser's language, and the **ES / EN** button at the top switches it.
+- Light and dark themes, and a layout that works on small screens.
 
 > [!NOTE]
-> Los stickers funcionan en **Android, iPhone y WhatsApp Web**. Quien los recibe no necesita instalar nada: los toca y suenan.
+> Stickers work on **Android, iPhone and WhatsApp Web**. Recipients don't need to install anything: they tap the sticker and it plays.
 
 ---
 
-## Instalación
+## Installation
 
-### Lo que necesitas
+### What you need
 
-| | Versión | Para qué |
+| | Version | Why |
 |---|---|---|
-| **[Node.js](https://nodejs.org/)** | 22 o superior (probado con 24) | Ejecutar la aplicación |
-| **[FFmpeg](https://ffmpeg.org/download.html)** | Cualquier versión reciente con `libwebp` y `libopus` | Convertir video, imagen y audio |
-| **WhatsApp** en el móvil | — | Vincular tu cuenta (como WhatsApp Web) |
+| **[Node.js](https://nodejs.org/)** | 22 or later (tested with 24) | Runs the app |
+| **[FFmpeg](https://ffmpeg.org/download.html)** | Any recent build with `libwebp` and `libopus` | Converts video, images and audio |
+| **WhatsApp** on your phone | — | Links your account (like WhatsApp Web) |
 
-### Descargar
+### Download
 
-Pulsa **Code → Download ZIP** arriba en esta página y descomprímelo, o con Git:
+Click **Code → Download ZIP** at the top of this page and unzip it, or use Git:
 
 ```bash
 git clone https://github.com/RaymonDev/soundstick.git
 cd soundstick
 ```
 
-### Windows: doble clic
+### Windows: double-click
 
-Haz doble clic en **`iniciar.bat`**. Comprueba si tienes Node.js y FFmpeg, se ofrece a instalarlos con `winget` si faltan, instala las dependencias la primera vez y abre el navegador.
+Double-click **`iniciar.bat`**. It checks for Node.js and FFmpeg, offers to install them with `winget` if they're missing, installs dependencies the first time, and opens your browser.
 
 <details>
-<summary>Prefiero instalar Node.js y FFmpeg a mano</summary>
+<summary>I'd rather install Node.js and FFmpeg myself</summary>
 
 ```powershell
 winget install -e --id OpenJS.NodeJS.LTS
 winget install -e --id Gyan.FFmpeg
 ```
 
-Cierra y vuelve a abrir la terminal para que se actualice el `PATH`.
+Close and reopen the terminal so the `PATH` is updated.
 </details>
 
-### macOS y Linux
+### macOS and Linux
 
 ```bash
 sh iniciar.sh
 ```
 
-Hace lo mismo que el `.bat`: comprueba los requisitos, instala dependencias y abre el navegador. Si falta algo, te dice cómo instalarlo:
+Same as the `.bat`: checks the requirements, installs dependencies and opens the browser. If something is missing, it tells you how to install it:
 
 ```bash
 # macOS (Homebrew)
@@ -93,159 +94,159 @@ brew install node ffmpeg
 
 # Debian / Ubuntu
 sudo apt install ffmpeg
-# Node.js 22+: desde https://nodejs.org o con nvm / fnm (el paquete de apt suele ser antiguo)
+# Node.js 22+: from https://nodejs.org or with nvm / fnm (the apt package is usually outdated)
 ```
 
-### Manual (cualquier sistema)
+### Manual (any OS)
 
 ```bash
 npm install
 npm start
 ```
 
-Y abre **http://127.0.0.1:3456** en el navegador.
+Then open **http://127.0.0.1:3456** in your browser.
 
 ---
 
-## Cómo se usa
+## How to use it
 
-1. **Vincula tu WhatsApp** con el botón *Vincular WhatsApp* de arriba a la derecha. En el móvil ve a **Ajustes → Dispositivos vinculados → Vincular un dispositivo** y escanea el QR. Si no puedes escanear, usa la pestaña *Código de 8 dígitos*.
-2. **Elige el modo** y arrastra tu archivo (o pégalo con <kbd>Ctrl</kbd> + <kbd>V</kbd>).
-3. **Ajusta el tramo** arrastrando las asas de la línea de tiempo y elige el encuadre.
-4. Pulsa **Crear sticker con audio**. Tarda unos segundos.
-5. **Toca el sticker** en la vista previa para oírlo.
-6. Pulsa **Enviármelo a mí** o busca un chat y envíalo. En el móvil, mantén pulsado el sticker y añádelo a favoritos para tenerlo siempre a mano.
+1. **Link your WhatsApp** with the **Link WhatsApp** button at the top right. On your phone go to **Settings → Linked devices → Link a device** and scan the QR code. If you can't scan, use the **8-digit code** tab.
+2. **Pick a mode** and drop your file in (or paste it with <kbd>Ctrl</kbd> + <kbd>V</kbd>).
+3. **Adjust the segment** by dragging the timeline handles, and choose the framing.
+4. Click **Create sticker**. It takes a few seconds.
+5. **Tap the sticker** in the preview to hear it.
+6. Click **Send it to me** or search for a chat and send it. On your phone, long-press the sticker and add it to your favorites to keep it handy.
 
 > [!TIP]
-> Sin vincular WhatsApp también puedes crear stickers y descargarlos, pero para que suenen hay que enviarlos desde la app: los archivos sueltos no llevan el enlace al audio.
+> You can create and download stickers without linking WhatsApp, but to play with sound they must be sent from the app: the downloaded files on their own don't carry the link to the audio.
 
-### Auto-Bot (opcional)
+### Auto-Bot (optional)
 
-En **Ajustes** activa el *Auto-Bot* y elige una palabra clave (por defecto `!sticker`). Después, desde el móvil, envíate a tu propio chat un video con esa palabra en el texto. El ordenador lo convierte y te responde con el sticker. Si el texto incluye «cuadrado», lo recorta en lugar de encajarlo. El ordenador tiene que estar encendido y con la app abierta.
-
----
-
-## Problemas frecuentes
-
-<details>
-<summary><b>Dice que no encuentra FFmpeg</b></summary>
-
-Instálalo (`winget install -e --id Gyan.FFmpeg`, `brew install ffmpeg` o `sudo apt install ffmpeg`) y **cierra y vuelve a abrir** la terminal o el `iniciar.bat`. Si lo tienes en otra carpeta, indica la ruta con las variables `FFMPEG_PATH` y `FFPROBE_PATH`.
-</details>
-
-<details>
-<summary><b>El sticker llega sin sonido</b></summary>
-
-- Comprueba que lo has enviado **desde la app** (no reenviando el `.webp` descargado).
-- Actualiza WhatsApp en el móvil de quien lo recibe: las versiones antiguas no reproducen stickers con sonido.
-- En la vista previa debe aparecer la etiqueta **Audio vinculado**.
-</details>
-
-<details>
-<summary><b>El QR no aparece o la vinculación falla</b></summary>
-
-Para empezar de cero: cierra la app, borra la carpeta `data/auth/` y vuelve a abrirla. Si sigue fallando, puede que tu red bloquee la conexión con WhatsApp (algunas redes de empresa o universidad lo hacen).
-</details>
-
-<details>
-<summary><b>«El puerto 3456 ya está en uso»</b></summary>
-
-Seguramente ya tienes la app abierta en otra ventana (si usas el lanzador, el navegador se abrirá en ella). Si quieres otra instancia, usa otro puerto: `PORT=4000 npm start` (en PowerShell: `$env:PORT=4000; npm start`).
-</details>
-
-<details>
-<summary><b>El sticker pesa demasiado o se ve con poca calidad</b></summary>
-
-WhatsApp limita el peso del sticker. Un tramo más corto o con menos movimiento da más calidad. En *Opciones avanzadas* puedes subir el límite hasta 950 KB, aunque por encima de 500 KB puede fallar en algunos móviles.
-</details>
-
-<details>
-<summary><b>¿Cómo desvinculo el ordenador?</b></summary>
-
-Desde la app (*Cuenta de WhatsApp → Cerrar sesión y desvincular*) o desde el móvil en **Dispositivos vinculados**. Cualquiera de las dos borra la sesión.
-</details>
+In **Settings** (the sliders icon), turn on **Auto-Bot** and choose a keyword (`!sticker` by default). Then, from your phone, send a video to your own chat with that keyword in the caption. Your computer converts it and replies with the sticker. If the caption includes `square`, it crops to the center instead of fitting the whole frame. Your computer must be on with the app running.
 
 ---
 
-## Configuración avanzada
+## Troubleshooting
 
-Variables de entorno opcionales:
+<details>
+<summary><b>It says it can't find FFmpeg</b></summary>
 
-| Variable | Por defecto | Para qué |
+Install it (`winget install -e --id Gyan.FFmpeg`, `brew install ffmpeg` or `sudo apt install ffmpeg`) and **close and reopen** the terminal or `iniciar.bat`. If it lives somewhere else, set its path with the `FFMPEG_PATH` and `FFPROBE_PATH` variables.
+</details>
+
+<details>
+<summary><b>The sticker arrives without sound</b></summary>
+
+- Make sure you sent it **from the app** (not by forwarding the downloaded `.webp`).
+- Update WhatsApp on the recipient's phone: old versions don't play stickers with sound.
+- The preview should show the **Audio linked** label.
+</details>
+
+<details>
+<summary><b>The QR code doesn't show up or linking fails</b></summary>
+
+To start from scratch: close the app, delete the `data/auth/` folder and open it again. If it still fails, your network may be blocking WhatsApp (some office or university networks do).
+</details>
+
+<details>
+<summary><b>"Port 3456 is already in use"</b></summary>
+
+The app is probably already open in another window (if you used the launcher, the browser will open it). To run another instance, use a different port: `PORT=4000 npm start` (in PowerShell: `$env:PORT=4000; npm start`).
+</details>
+
+<details>
+<summary><b>The sticker is too big or looks low quality</b></summary>
+
+WhatsApp limits sticker size. A shorter segment or one with less motion gives better quality. Under **Advanced options** you can raise the limit up to 950 KB, although above 500 KB it may fail on some phones.
+</details>
+
+<details>
+<summary><b>How do I unlink my computer?</b></summary>
+
+From the app (click your name at the top right → **Log out and unlink**) or from your phone under **Linked devices**. Either one deletes the session.
+</details>
+
+---
+
+## Advanced configuration
+
+Optional environment variables:
+
+| Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `3456` | Puerto del servidor local |
-| `HOST` | `127.0.0.1` | Interfaz en la que escucha. ⚠️ No la cambies salvo que sepas lo que haces: no hay contraseña y cualquiera en tu red podría enviar desde tu WhatsApp |
-| `OPEN_BROWSER` | — | `1` abre el navegador al arrancar (los lanzadores ya lo hacen) |
-| `NO_BROWSER` | — | `1` impide abrir el navegador |
-| `FFMPEG_PATH` / `FFPROBE_PATH` | `ffmpeg` / `ffprobe` | Ruta a FFmpeg si no está en el `PATH` |
-| `SOUNDSTICK_DATA_DIR` | `./data` | Carpeta donde se guardan la sesión, la biblioteca y los ajustes |
+| `PORT` | `3456` | Local server port |
+| `HOST` | `127.0.0.1` | Interface to listen on. ⚠️ Don't change it unless you know what you're doing: there's no password, so anyone on your network could send messages from your WhatsApp |
+| `OPEN_BROWSER` | — | `1` opens the browser on startup (the launchers already do this) |
+| `NO_BROWSER` | — | `1` prevents opening the browser |
+| `FFMPEG_PATH` / `FFPROBE_PATH` | `ffmpeg` / `ffprobe` | Path to FFmpeg if it isn't on your `PATH` |
+| `SOUNDSTICK_DATA_DIR` | `./data` | Folder for the session, library and settings |
 
 <details>
-<summary><b>API HTTP local</b></summary>
+<summary><b>Local HTTP API</b></summary>
 
-La interfaz usa esta API, que también puedes usar desde tus propios scripts (solo desde el mismo equipo).
+The interface uses this API, and you can call it from your own scripts too (only from the same computer).
 
-| Método | Ruta | Descripción |
+| Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/health` | Estado de FFmpeg y de la conexión |
-| `GET` | `/api/status` | Todo el estado: versión, WhatsApp, chats, ajustes y biblioteca |
-| `GET` | `/api/events` | Eventos en tiempo real (SSE): `state`, `chats`, `library`, `log`, `progress` |
-| `GET` · `POST` | `/api/settings` | Leer o cambiar los ajustes |
-| `POST` | `/api/whatsapp/connect` | Conectar o generar el QR |
-| `POST` | `/api/whatsapp/pairing-code` | Código de 8 dígitos. Cuerpo: `{ "phone": "34…" }` |
-| `POST` | `/api/whatsapp/disconnect` | Desconectar sin cerrar la sesión |
-| `POST` | `/api/whatsapp/logout` | Cerrar sesión y desvincular (borra `data/auth/`) |
-| `POST` | `/api/whatsapp/reset` | Reiniciar la sesión |
-| `POST` | `/api/whatsapp/refresh-groups` | Volver a sincronizar los grupos |
-| `GET` | `/api/whatsapp/chats` | Lista de chats |
-| `POST` | `/api/media/probe` | Analizar un archivo con `ffprobe` (multipart, campo `file`) |
-| `POST` | `/api/stickers/build` | Crear un sticker (multipart: `visual`, `audio` opcional, `options` en JSON) |
-| `GET` | `/api/stickers` | Biblioteca |
-| `GET` | `/api/stickers/:id/webp` · `/ogg` | Servir el archivo (`?download=1` para descargarlo) |
-| `PATCH` · `DELETE` | `/api/stickers/:id` | Cambiar nombre, pack, autor o emoji (sin recodificar), o borrar |
-| `POST` | `/api/stickers/:id/send` | Enviar. Cuerpo: `{ "target": "self" }`, un chat (`…@s.whatsapp.net`, `…@g.us`) o un número |
+| `GET` | `/api/health` | FFmpeg and connection status |
+| `GET` | `/api/status` | Full state: version, WhatsApp, chats, settings and library |
+| `GET` | `/api/events` | Live events (SSE): `state`, `chats`, `library`, `log`, `progress` |
+| `GET` · `POST` | `/api/settings` | Read or change settings |
+| `POST` | `/api/whatsapp/connect` | Connect or generate the QR code |
+| `POST` | `/api/whatsapp/pairing-code` | 8-digit code. Body: `{ "phone": "34…" }` |
+| `POST` | `/api/whatsapp/disconnect` | Disconnect without logging out |
+| `POST` | `/api/whatsapp/logout` | Log out and unlink (deletes `data/auth/`) |
+| `POST` | `/api/whatsapp/reset` | Restart the session |
+| `POST` | `/api/whatsapp/refresh-groups` | Re-sync groups |
+| `GET` | `/api/whatsapp/chats` | Chat list |
+| `POST` | `/api/media/probe` | Analyze a file with `ffprobe` (multipart, field `file`) |
+| `POST` | `/api/stickers/build` | Create a sticker (multipart: `visual`, optional `audio`, JSON `options`) |
+| `GET` | `/api/stickers` | Library |
+| `GET` | `/api/stickers/:id/webp` · `/ogg` | Serve the file (`?download=1` to download it) |
+| `PATCH` · `DELETE` | `/api/stickers/:id` | Change name, pack, author or emoji (no re-encoding), or delete |
+| `POST` | `/api/stickers/:id/send` | Send. Body: `{ "target": "self" }`, a chat (`…@s.whatsapp.net`, `…@g.us`) or a phone number |
 
-Las peticiones que vienen de otras webs se rechazan con `403`.
+Requests coming from other websites are rejected with `403`.
 </details>
 
 ---
 
-## Cómo funciona
+## How it works
 
-Un sticker con sonido de WhatsApp son en realidad **dos archivos** (un WebP animado y un audio Opus) unidos dentro de un mensaje con un formato que las librerías actuales todavía no soportan. SoundStick fabrica ambos archivos y parchea el mensaje para que llegue con sonido a cualquier móvil.
+A WhatsApp sticker with sound is actually **two files** (an animated WebP and an Opus audio file) bundled inside a message in a format that current libraries don't support yet. SoundStick builds both files and patches the message so it arrives with sound on any phone.
 
-👉 **La explicación completa, paso a paso, está en [THEORY.md](THEORY.md)**: el formato del mensaje, el EXIF con `sound-sha256`, cómo se ajusta el peso, el parche Protobuf y la arquitectura del código.
+**The full step-by-step explanation is in [THEORY.md](THEORY.md)**: the message format, the EXIF with `sound-sha256`, how file size is controlled, the Protobuf patch and the code architecture.
 
-### Desarrollo
+### Development
 
 ```bash
 npm install
 npm test
 ```
 
-Las pruebas usan una carpeta de datos temporal y nunca tocan tu `data/` ni se conectan a WhatsApp.
+Tests use a temporary data folder and never touch your `data/` or connect to WhatsApp.
 
 ---
 
-## Privacidad y seguridad
+## Privacy and security
 
 > [!IMPORTANT]
-> **No queremos tus datos.** SoundStick no tiene servidores, cuentas, anuncios ni analíticas. No guardamos tu sesión de WhatsApp, tus contactos, tus mensajes, tus imágenes ni tus audios. No podemos verlos aunque quisiéramos, porque nunca nos llegan.
+> **We don't want your data.** SoundStick has no servers, accounts, ads or analytics. We don't store your WhatsApp session, contacts, messages, images or audio. We couldn't see them even if we wanted to, because they never reach us.
 
-- **Todo es local.** Tus archivos se procesan en tu ordenador. Lo único que sale es el sticker que decides enviar, y va directamente a WhatsApp, cifrado de extremo a extremo.
-- **Las únicas conexiones** que hace la app son a los servidores de WhatsApp (para vincular y enviar) y a GitHub, para consultar el número de versión actual de WhatsApp Web. Nada más.
-- **Tu sesión se queda en `data/`.** Esa carpeta guarda las claves de tu dispositivo vinculado, tus contactos y tu biblioteca. Está excluida de Git: **no la compartas nunca**. Quien tenga esa carpeta puede usar tu WhatsApp.
-- **Solo accesible desde tu equipo.** El servidor escucha en `127.0.0.1` y rechaza peticiones de otras webs (protección CSRF y contra DNS rebinding).
-- Puedes desvincular el ordenador en cualquier momento desde la app o desde el móvil.
+- **Everything is local.** Your files are processed on your computer. The only thing that leaves it is the sticker you choose to send, and it goes straight to WhatsApp, end-to-end encrypted.
+- **The only connections** the app makes are to WhatsApp's servers (to link and send) and to GitHub, to look up the current WhatsApp Web version number. Nothing else: even the font is bundled, so there are no calls to Google Fonts or any CDN.
+- **Your session stays in `data/`.** That folder holds your linked device's keys, your contacts and your library. It's excluded from Git: **never share it**. Anyone with that folder can use your WhatsApp.
+- **Only reachable from your computer.** The server listens on `127.0.0.1` and rejects requests from other websites (CSRF and DNS rebinding protection).
+- You can unlink your computer at any time from the app or from your phone.
 
-## Aviso legal
+## Legal notice
 
-Proyecto independiente, **sin relación con WhatsApp ni con Meta**. Usa [Baileys](https://github.com/WhiskeySockets/Baileys), un cliente no oficial de WhatsApp, y un formato de mensaje no documentado que puede cambiar en cualquier momento. Usar clientes no oficiales va en contra de los términos de servicio de WhatsApp y, en casos de abuso, puede llevar a la suspensión de la cuenta. Úsalo con moderación, para uso personal, y nunca para spam o envíos masivos.
+Independent project, **not affiliated with WhatsApp or Meta**. It uses [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial WhatsApp client, and an undocumented message format that may change at any time. Using unofficial clients is against WhatsApp's terms of service and, in cases of abuse, can lead to account suspension. Use it in moderation, for personal use, and never for spam or bulk messaging.
 
-- **Tú eres responsable de lo que creas y envías.** Usa solo videos, imágenes y audios sobre los que tengas derechos o permiso, y respeta a quien recibe tus stickers.
-- **Se ofrece tal cual, sin garantías.** El autor no se hace responsable de bloqueos de cuentas, pérdidas de datos ni de ningún otro problema derivado de su uso (consulta la [licencia](LICENSE)).
-- «WhatsApp» es una marca de WhatsApp LLC. Se menciona solo para describir con qué es compatible esta herramienta.
+- **You're responsible for what you create and send.** Only use videos, images and audio you own or have permission to use, and be respectful to the people who receive your stickers.
+- **Provided as is, without warranty.** The author isn't liable for account bans, data loss or any other issue arising from its use (see the [license](LICENSE)).
+- "WhatsApp" is a trademark of WhatsApp LLC. It's mentioned only to describe what this tool is compatible with.
 
-## Licencia
+## License
 
 [MIT](LICENSE)

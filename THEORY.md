@@ -1,40 +1,40 @@
-# Cómo funciona SoundStick Studio por dentro
+# How SoundStick Studio works under the hood
 
-Este documento explica **qué es exactamente un sticker con sonido de WhatsApp** y **cómo lo fabrica y lo envía SoundStick Studio** paso a paso. No hace falta leerlo para usar la aplicación: es para quien tenga curiosidad o quiera tocar el código.
+This document explains **what a WhatsApp sticker with sound actually is** and **how SoundStick Studio builds and sends one**, step by step. You don't need to read it to use the app: it's for the curious and for anyone who wants to work on the code.
 
-← [Volver al README](README.md) · [English](THEORY.en.md)
-
----
-
-## Índice
-
-1. [Qué es un sticker con sonido a nivel de protocolo](#1-qué-es-un-sticker-con-sonido-a-nivel-de-protocolo)
-2. [Detalles de compatibilidad descubiertos](#2-detalles-de-compatibilidad-descubiertos)
-3. [El pipeline completo](#3-el-pipeline-completo)
-4. [Paso 1 · Audio: PCM 48 kHz → Ogg/Opus + forma de onda](#paso-1--audio-pcm-48-khz--oggopus--forma-de-onda)
-5. [Paso 2 · Imagen: WebP animado 512×512 con presupuesto de peso](#paso-2--imagen-webp-animado-512512-con-presupuesto-de-peso)
-6. [Paso 3 · Imágenes fijas convertidas a WebP animado](#paso-3--imágenes-fijas-convertidas-a-webp-animado)
-7. [Paso 4 · EXIF de WhatsApp (tag `0x5741` + `sound-sha256`)](#paso-4--exif-de-whatsapp-tag-0x5741--sound-sha256)
-8. [Paso 5 · Parche Protobuf en Baileys (`134 → 1 → 26 → 26`)](#paso-5--parche-protobuf-en-baileys-134--1--26--26)
-9. [Paso 6 · Subida, autoverificación y envío cifrado](#paso-6--subida-autoverificación-y-envío-cifrado)
-10. [Paso 7 · Servidor local, interfaz y Auto-Bot](#paso-7--servidor-local-interfaz-y-auto-bot)
-11. [Seguridad del servidor local](#seguridad-del-servidor-local)
-12. [Arquitectura del código](#arquitectura-del-código)
-13. [Pruebas automatizadas](#pruebas-automatizadas)
+← [Back to the README](README.md) · [Español](THEORY.es.md)
 
 ---
 
-## 1. Qué es un sticker con sonido a nivel de protocolo
+## Contents
 
-Un sticker con sonido nativo de WhatsApp **no** es un `.webp` con audio metido dentro ni un `.mp4` disfrazado. Son **dos archivos distintos, cifrados de extremo a extremo**, enlazados dentro de un mismo mensaje Protobuf:
+1. [What a sound sticker is at the protocol level](#1-what-a-sound-sticker-is-at-the-protocol-level)
+2. [Compatibility details we found](#2-compatibility-details-we-found)
+3. [The full pipeline](#3-the-full-pipeline)
+4. [Step 1 · Audio: 48 kHz PCM → Ogg/Opus + waveform](#step-1--audio-48-khz-pcm--oggopus--waveform)
+5. [Step 2 · Image: 512×512 animated WebP within a size budget](#step-2--image-512512-animated-webp-within-a-size-budget)
+6. [Step 3 · Still images turned into animated WebP](#step-3--still-images-turned-into-animated-webp)
+7. [Step 4 · WhatsApp EXIF (tag `0x5741` + `sound-sha256`)](#step-4--whatsapp-exif-tag-0x5741--sound-sha256)
+8. [Step 5 · Protobuf patch in Baileys (`134 → 1 → 26 → 26`)](#step-5--protobuf-patch-in-baileys-134--1--26--26)
+9. [Step 6 · Upload, self-check and encrypted send](#step-6--upload-self-check-and-encrypted-send)
+10. [Step 7 · Local server, interface and Auto-Bot](#step-7--local-server-interface-and-auto-bot)
+11. [Local server security](#local-server-security)
+12. [Code architecture](#code-architecture)
+13. [Automated tests](#automated-tests)
 
-1. **Sticker `.webp` animado de 512×512**, subido como media de tipo `sticker`. En su chunk `EXIF` lleva el JSON de metadatos de WhatsApp, que incluye `"sound-sha256"`: el SHA-256 en base64 del archivo de audio **sin cifrar**.
-2. **Audio `.ogg` (Opus, 48 kHz)**, subido como media de tipo `audio` (cifrado con las claves HKDF `"WhatsApp Audio Keys"`, igual que un audio normal).
-3. **Un mensaje Protobuf** que mete el audio dentro del sticker y envuelve ambos en el campo `134`:
+---
+
+## 1. What a sound sticker is at the protocol level
+
+A native WhatsApp sticker with sound is **not** a `.webp` with audio stuffed inside, nor a disguised `.mp4`. It's **two separate end-to-end encrypted files** tied together inside a single Protobuf message:
+
+1. **A 512×512 animated `.webp` sticker**, uploaded as `sticker` media. Its `EXIF` chunk carries WhatsApp's metadata JSON, including `"sound-sha256"`: the base64 SHA-256 of the **unencrypted** audio file.
+2. **An `.ogg` audio file (Opus, 48 kHz)**, uploaded as `audio` media (encrypted with the `"WhatsApp Audio Keys"` HKDF keys, like any voice or audio message).
+3. **A Protobuf message** that puts the audio inside the sticker and wraps both in field `134`:
 
 ```text
 proto.Message {
-  35: messageContextInfo { ... }               // se queda en el nivel superior
+  35: messageContextInfo { ... }               // stays at the top level
   134 (audioStickerMessage: FutureProofMessage) {
     1 (message: proto.Message) {
       26 (stickerMessage: StickerMessage) {
@@ -49,26 +49,26 @@ proto.Message {
         9:  fileLength
         10: mediaKeyTimestamp
         13: isAnimated = true
-        17: contextInfo (opcional, p. ej. respuestas)
+        17: contextInfo (optional, e.g. replies)
         18: stickerSentTs
         19: isAvatar = false
         20: isAiSticker = false
         21: isLottie = false
-        24: varint = 0                         // presente en los stickers nativos con sonido
-        25: bytes  = emoji UTF-8 (ej. "🔊")    // opcional
+        24: varint = 0                         // present on native sound stickers
+        25: bytes  = UTF-8 emoji (e.g. "🔊")   // optional
         26: AudioMessage {
               1:  url
               2:  mimetype = "audio/ogg; codecs=opus"
               3:  fileSha256 (32 bytes)
               4:  fileLength
               5:  seconds (>= 1)
-              // campo 6 (ptt) SIN definir: no es una nota de voz
+              // field 6 (ptt) NOT set: it's not a voice note
               7:  mediaKey (32 bytes)
               8:  fileEncSha256 (32 bytes)
               9:  directPath
               10: mediaKeyTimestamp
-              18: streamingSidecar (si lo devuelve la subida)
-              19: waveform (64 bytes con valores 0..100)
+              18: streamingSidecar (if the upload returns one)
+              19: waveform (64 bytes, values 0..100)
             }
       }
     }
@@ -76,205 +76,206 @@ proto.Message {
 }
 ```
 
-En la estanza binaria de WhatsApp el mensaje viaja exactamente igual que un sticker normal: `<message type="media">` con `<enc mediatype="sticker">`.
+In WhatsApp's binary stanza the message travels exactly like a regular sticker: `<message type="media">` with `<enc mediatype="sticker">`.
 
-## 2. Detalles de compatibilidad descubiertos
+## 2. Compatibility details we found
 
-| Detalle | Qué pasa si no se cumple |
+| Detail | What happens otherwise |
 |---|---|
-| Envoltura **`134 → 1 → 26`** | Con el `AudioMessage` en el campo `26` de un `stickerMessage` de nivel superior (sin el `134`) funciona en algunos Android, pero **llega mudo en iPhone**. Con la envoltura funciona en Android, iOS y WhatsApp Web. |
-| `mimetype` exacto **`"audio/ogg; codecs=opus"`** | Con `"audio/ogg"` a secas el sticker se ve pero no suena. |
-| **Sin `ptt`** | Los stickers con sonido nativos no llevan `ptt: true`. |
-| `.webp` **≤ ~1 MB** | Por encima, el servidor responde `HTTP 413`. Apuntar a **≤ 500 KB** garantiza que funcione en todos los clientes. |
-| `.ogg` **< 1.000.000 bytes** | WhatsApp Web deja de reproducirlo. Aquí se aplica un tope estricto de **950.000 bytes**. |
-| **Siempre animado** | Todos los stickers con sonido observados son animados. Una imagen fija se empaqueta como WebP animado para que suene en todos los clientes. |
+| **`134 → 1 → 26`** wrapper | With the `AudioMessage` in field `26` of a top-level `stickerMessage` (no `134`), it works on some Android clients but **arrives silent on iPhone**. With the wrapper it works on Android, iOS and WhatsApp Web. |
+| Exact **`"audio/ogg; codecs=opus"`** mimetype | With plain `"audio/ogg"` the sticker shows up but makes no sound. |
+| **No `ptt`** | Native sound stickers don't carry `ptt: true`. |
+| `.webp` **≤ ~1 MB** | Above that, the server answers `HTTP 413`. Targeting **≤ 500 KB** works on every client. |
+| `.ogg` **< 1,000,000 bytes** | WhatsApp Web stops playing it. SoundStick enforces a strict **950,000-byte** cap. |
+| **Always animated** | Every sound sticker we've observed is animated. A still image is packed as an animated WebP so it plays on every client. |
 
-> El formato no está documentado oficialmente y Meta puede cambiarlo. Lo descrito aquí corresponde al protocolo multidispositivo observado a finales de 2026.
+> The format isn't officially documented and Meta can change it. What's described here matches the multi-device protocol as observed in late 2026.
 
 ---
 
-## 3. El pipeline completo
+## 3. The full pipeline
 
-Lo coordina [`src/media/builder.js`](src/media/builder.js) (construcción) y [`src/whatsapp/sender.js`](src/whatsapp/sender.js) (envío):
+It's coordinated by [`src/media/builder.js`](src/media/builder.js) (building) and [`src/whatsapp/sender.js`](src/whatsapp/sender.js) (sending):
 
 ```mermaid
 flowchart LR
-    A[Video / GIF / Imagen<br/>+ audio o micrófono] --> B[1. Audio PCM 48 kHz → Ogg/Opus]
-    B --> C[SHA-256 del audio<br/>+ forma de onda de 64 barras]
-    C --> D[4. EXIF TIFF 0x5741<br/>con sound-sha256]
-    A --> E[2-3. WebP animado 512×512<br/>≤ 500 KB]
+    A[Video / GIF / Image<br/>+ audio or microphone] --> B[1. Audio 48 kHz PCM → Ogg/Opus]
+    B --> C[Audio SHA-256<br/>+ 64-bar waveform]
+    C --> D[4. TIFF EXIF 0x5741<br/>with sound-sha256]
+    A --> E[2-3. 512×512 animated WebP<br/>≤ 500 KB]
     D --> E
-    B --> F[6. Subida E2E: audio + sticker]
+    B --> F[6. E2E upload: audio + sticker]
     E --> F
-    F --> G[5. Parche Protobuf 134→1→26→26<br/>+ autoverificación]
+    F --> G[5. Protobuf patch 134→1→26→26<br/>+ self-check]
     G --> H[relayMessage<br/>mediatype=sticker]
 ```
 
-Durante la construcción, el servidor emite eventos de progreso por SSE (`audio`, `exif`, `visual`, `visual-sample`, `visual-encode`, `verify`, `save`), que la interfaz muestra en la barra de progreso.
+While building, the server streams progress events over SSE (`audio`, `exif`, `visual`, `visual-sample`, `visual-encode`, `verify`, `save`), which the interface shows in its progress bar.
 
 ---
 
-## Paso 1 · Audio: PCM 48 kHz → Ogg/Opus + forma de onda
+## Step 1 · Audio: 48 kHz PCM → Ogg/Opus + waveform
 
 [`src/media/audio.js`](src/media/audio.js)
 
-1. **PCM limpio a 48 kHz (`pcm_s16le`)**
-   - FFmpeg con `-vn -map 0:a:0` descarta cualquier pista de video o carátula incrustada. Sin esto, un MP3 con portada genera un stream Theora junto al Opus y WhatsApp no lo reproduce.
-   - `aresample=48000:first_pts=0` normaliza las marcas de tiempo; se aplica el volumen elegido y un fundido de **8 ms** al principio y al final (`afade`) para evitar clics al recortar.
-2. **Ogg/Opus con ajuste automático de peso**
-   - `libopus` a 48 kHz, sin metadatos (`-map_metadata -1`), **32 kbps mono** por defecto o **64 kbps estéreo** si se activa.
-   - Si el resultado supera 950.000 bytes, baja el bitrate (`48k → 32k → 24k → 16k → 12k`, pasando a mono si hace falta) hasta que cabe.
-3. **Datos derivados**
-   - SHA-256 en base64 del `.ogg` sin cifrar (irá al EXIF como `"sound-sha256"`).
-   - Decodificación a PCM mono de 8 kHz para calcular las **64 barras de forma de onda** normalizadas de `0` a `100`.
+1. **Clean 48 kHz PCM (`pcm_s16le`)**
+   - FFmpeg with `-vn -map 0:a:0` drops any video track or embedded cover art. Without this, an MP3 with cover art produces a Theora stream next to the Opus one, and WhatsApp won't play it.
+   - `aresample=48000:first_pts=0` normalizes timestamps; the chosen volume is applied, plus an **8 ms** fade at the start and end (`afade`) to avoid clicks when trimming.
+2. **Ogg/Opus with automatic size control**
+   - `libopus` at 48 kHz, no metadata (`-map_metadata -1`), **32 kbps mono** by default or **64 kbps stereo** if enabled.
+   - If the result exceeds 950,000 bytes, the bitrate steps down (`48k → 32k → 24k → 16k → 12k`, switching to mono if needed) until it fits.
+3. **Derived data**
+   - Base64 SHA-256 of the unencrypted `.ogg` (goes into the EXIF as `"sound-sha256"`).
+   - Decoding to 8 kHz mono PCM to compute the **64 waveform bars**, normalized from `0` to `100`.
 
-## Paso 2 · Imagen: WebP animado 512×512 con presupuesto de peso
+## Step 2 · Image: 512×512 animated WebP within a size budget
 
 [`src/media/sticker.js`](src/media/sticker.js)
 
-- **`libwebp` y no `libwebp_anim`**: `libwebp_anim` reutiliza bloques de cuadros anteriores al bajar la calidad y deja artefactos fantasma en escenas con movimiento. Codificando cuadro a cuadro con `libwebp` cada fotograma queda limpio y el peso total es predecible (`bytes_por_cuadro × fps × duración`).
-- **Encuadre 512×512 RGBA**
-  - `contain` (completo): escala manteniendo proporción y rellena con transparencia.
-  - `cover` / `top` / `bottom` / `left` / `right` (y `cropRect` normalizado): recorte cuadrado exacto.
-- **Sincronización con un audio externo**
-  - `loop`: repite la animación (`-stream_loop -1`) hasta la duración exacta del audio.
-  - `freeze`: congela el último fotograma (`tpad=stop_mode=clone`).
-  - `trim` / `keep`: recorta al largo del audio o deja cada duración como está.
-- **Planificador de calidad y FPS**
-  - Reserva ~2 KB para el chunk EXIF dentro del límite (500 KB por defecto, configurable hasta 950 KB).
-  - En clips cortos (≤ 6 s) prueba primero un pase directo a `15 fps, q=55`.
-  - Si no cabe o el clip es largo, extrae hasta 3 ventanas de muestra de 1 s (sin pérdida, en `ffv1`), mide en paralelo el coste medio por cuadro en 8 niveles de calidad (`75` a `4`), elige la combinación con más FPS (`15 → 5`) y más calidad que cabe en el presupuesto y en `MAX_FRAMES = 180`, y codifica el clip final.
+- **`libwebp`, not `libwebp_anim`**: `libwebp_anim` reuses blocks from previous frames when quality drops, leaving ghosting artifacts in scenes with motion. Encoding frame by frame with `libwebp` keeps every frame clean and makes the total size predictable (`bytes_per_frame × fps × duration`).
+- **512×512 RGBA framing**
+  - `contain` (full): scales while keeping the aspect ratio and pads with transparency.
+  - `cover` / `top` / `bottom` / `left` / `right` (and a normalized `cropRect`): exact square crop.
+- **Syncing with a separate audio track**
+  - `loop`: repeats the animation (`-stream_loop -1`) up to the exact audio length.
+  - `freeze`: holds the last frame (`tpad=stop_mode=clone`).
+  - `trim` / `keep`: cuts to the audio length, or leaves both lengths as they are.
+- **Quality and FPS planner**
+  - Reserves ~2 KB for the EXIF chunk inside the limit (500 KB by default, configurable up to 950 KB).
+  - For short clips (≤ 6 s) it first tries a direct pass at `15 fps, q=55`.
+  - If that doesn't fit or the clip is long, it extracts up to 3 one-second sample windows (lossless, in `ffv1`), measures the average cost per frame at 8 quality levels (`75` down to `4`) in parallel, picks the combination with the most FPS (`15 → 5`) and highest quality that fits both the budget and `MAX_FRAMES = 180`, and encodes the final clip.
 
-## Paso 3 · Imágenes fijas convertidas a WebP animado
+## Step 3 · Still images turned into animated WebP
 
 [`src/media/webp.js`](src/media/webp.js) → `buildAnimatedWebpFromStill`
 
-1. FFmpeg escala o recorta la imagen a un único cuadro WebP 512×512 RGBA (bajando la calidad desde `88` si hace falta).
-2. Se parsea el contenedor RIFF/WebP y se extrae el bitstream de imagen (`ALPH` + `VP8 ` o `VP8L`).
-3. Se ensambla a mano un **WebP animado conforme a la especificación**:
-   - `VP8X` (10 bytes) con los flags `ANIM (0x02)` + `EXIF (0x08)` + `ALPHA (0x10, si aplica)` y lienzo `511×511` (es decir, 512×512).
-   - `ANIM` (6 bytes): fondo transparente, bucle infinito.
-   - **2 chunks `ANMF`** cuando ambos caben en el presupuesto (si no, 1), repartiendo la duración exacta del audio en milisegundos, con el flag `0x02` (sin mezcla).
-   - `EXIF` con los metadatos de WhatsApp.
+1. FFmpeg scales or crops the image to a single 512×512 RGBA WebP frame (lowering quality from `88` if needed).
+2. The RIFF/WebP container is parsed and the image bitstream is extracted (`ALPH` + `VP8 ` or `VP8L`).
+3. A **spec-compliant animated WebP** is assembled by hand:
+   - `VP8X` (10 bytes) with the `ANIM (0x02)` + `EXIF (0x08)` + `ALPHA (0x10, if present)` flags and a `511×511` canvas (that is, 512×512).
+   - `ANIM` (6 bytes): transparent background, infinite loop.
+   - **2 `ANMF` chunks** when both fit in the budget (otherwise 1), splitting the exact audio length in milliseconds, with flag `0x02` (no blending).
+   - `EXIF` with WhatsApp's metadata.
 
-## Paso 4 · EXIF de WhatsApp (tag `0x5741` + `sound-sha256`)
+## Step 4 · WhatsApp EXIF (tag `0x5741` + `sound-sha256`)
 
-[`src/media/webp.js`](src/media/webp.js) → `buildWhatsAppExif` e `injectExifIntoWebp`
+[`src/media/webp.js`](src/media/webp.js) → `buildWhatsAppExif` and `injectExifIntoWebp`
 
-- Se construye un bloque TIFF estándar (`II*\0`, una entrada IFD con el tag `0x5741` «WA», tipo `UNDEFINED`, longitud del JSON y offset `26`) seguido del JSON en UTF-8:
+- It builds a standard TIFF block (`II*\0`, one IFD entry with tag `0x5741` "WA", type `UNDEFINED`, the JSON length and offset `26`) followed by the UTF-8 JSON:
 
   ```json
   {
-    "sticker-pack-id": "uuid-determinista-por-pack-y-autor",
+    "sticker-pack-id": "deterministic-uuid-per-pack-and-author",
     "sticker-pack-name": "SoundStick Studio",
-    "sticker-pack-publisher": "Hecho con SoundStick",
+    "sticker-pack-publisher": "SoundStick",
     "emojis": ["🔊"],
-    "sound-sha256": "<base64 del SHA-256 del .ogg sin cifrar>"
+    "sound-sha256": "<base64 SHA-256 of the unencrypted .ogg>"
   }
   ```
 
-- Al inyectarlo se elimina cualquier `EXIF` previo, se asegura el chunk `VP8X` con el bit `0x08`, se alinea cada chunk a longitud par (relleno de 1 byte según RIFF) y se recalcula el tamaño de la cabecera `RIFF`.
-- `parseWhatsAppExif` lee TIFF little-endian (`II`) y big-endian (`MM`), así que también sirve para inspeccionar stickers creados por WhatsApp Web.
-- Por eso **editar el nombre, pack, autor o emoji** de un sticker de la biblioteca es instantáneo: solo se reescribe el EXIF, sin recodificar nada.
+- On injection, any previous `EXIF` is removed, the `VP8X` chunk gets bit `0x08`, every chunk is padded to an even length (1 padding byte, per RIFF) and the `RIFF` header size is recalculated.
+- `parseWhatsAppExif` reads both little-endian (`II`) and big-endian (`MM`) TIFF, so it can also inspect stickers made by WhatsApp Web.
+- That's why **editing the name, pack, author or emoji** of a library sticker is instant: only the EXIF is rewritten, nothing is re-encoded.
 
-## Paso 5 · Parche Protobuf en Baileys (`134 → 1 → 26 → 26`)
+## Step 5 · Protobuf patch in Baileys (`134 → 1 → 26 → 26`)
 
 [`src/whatsapp/protobuf.js`](src/whatsapp/protobuf.js)
 
-`@whiskeysockets/baileys@7.0.1` no conoce el campo `134` de `proto.Message` ni los campos `24/25/26` de `StickerMessage`, así que los descartaría al codificar. (Su rama principal tampoco los incluía en diciembre de 2026: su `StickerMessage` llega hasta el campo `23`). Para resolverlo sin bifurcar la librería:
+`@whiskeysockets/baileys@7.0.1` doesn't know about field `134` of `proto.Message` or fields `24/25/26` of `StickerMessage`, so it would drop them when encoding. (Its main branch didn't include them either as of December 2026: its `StickerMessage` stops at field `23`.) To solve this without forking the library:
 
-1. **Registro con caducidad de 1 hora**, indexado por el `fileSha256` del sticker (`attachSoundToSticker`).
-   - Solo se tocan los stickers registrados; cualquier otro sticker sale intacto.
-2. **Parche en `proto.Message.encode`**
-   - Codifica `stickerMessage` con `StickerMessage.encode` y le añade en formato de cable:
+1. **A registry with a 1-hour expiry**, keyed by the sticker's `fileSha256` (`attachSoundToSticker`).
+   - Only registered stickers are touched; every other sticker goes out unchanged.
+2. **Patch on `proto.Message.encode`**
+   - Encodes `stickerMessage` with `StickerMessage.encode` and appends, in wire format:
      - `(24 << 3) | 0` → `varint 0`
-     - `(25 << 3) | 2` → emoji en UTF-8 (si hay)
+     - `(25 << 3) | 2` → UTF-8 emoji (if any)
      - `(26 << 3) | 2` → `AudioMessage.encode(audioMessage)`
-   - Envuelve el resultado en `26` → `1` → `134` y lo escribe **sobre el mismo `writer` recibido**, junto con el resto de campos del `Message` (p. ej. `messageContextInfo`), quitando el `stickerMessage` del nivel superior.
-   - **Por qué importa el mismo `writer`**: `DeviceSentMessage.encode` (la copia que se sincroniza con tu propio móvil) y `FutureProofMessage.encode` (mensajes temporales) llaman a `proto.Message.encode(m.message, w.uint32(...).fork()).ldelim()`. Respetando ese `writer`, la sincronización con tu móvil y los chats temporales funcionan sin más.
-3. **Parche en `proto.Message.decode`**
-   - Si llega un campo `134`, un lector sin esquema extrae `134 → 1 → 26`, devuelve el `stickerMessage` y guarda el `AudioMessage` embebido en un `WeakMap` accesible con `getEmbeddedAudio()`.
-4. **Inspector de cable sin esquema** (`inspectSoundStickerWire`)
-   - Recorre los varints y campos del buffer final y comprueba: que existe `134 → 1 → 26`, que no hay `stickerMessage` duplicado en la raíz, que `field24 === 0`, el `mimetype` exacto, que `fileSha256`, `mediaKey` y `fileEncSha256` miden 32 bytes y que hay `directPath`.
+   - Wraps the result in `26` → `1` → `134` and writes it **onto the same `writer` it received**, together with the rest of the `Message` fields (e.g. `messageContextInfo`), removing the top-level `stickerMessage`.
+   - **Why the same `writer` matters**: `DeviceSentMessage.encode` (the copy synced to your own phone) and `FutureProofMessage.encode` (disappearing messages) call `proto.Message.encode(m.message, w.uint32(...).fork()).ldelim()`. By honoring that `writer`, syncing to your phone and disappearing-message chats just work.
+3. **Patch on `proto.Message.decode`**
+   - When field `134` arrives, a schema-less reader extracts `134 → 1 → 26`, returns the `stickerMessage` and stores the embedded `AudioMessage` in a `WeakMap`, available through `getEmbeddedAudio()`.
+4. **Schema-less wire inspector** (`inspectSoundStickerWire`)
+   - Walks the varints and fields of the final buffer and checks that `134 → 1 → 26` exists, that there's no duplicate `stickerMessage` at the root, that `field24 === 0`, the exact `mimetype`, that `fileSha256`, `mediaKey` and `fileEncSha256` are 32 bytes long, and that there's a `directPath`.
 
-### Reintentos de descifrado
+### Decryption retries
 
-Si el móvil de un destinatario no puede descifrar el mensaje, pide un reenvío y Baileys vuelve a codificarlo a través de `getMessage`. El cliente guarda cada mensaje enviado **junto con su audio** (`rememberSentMessage`), y al atender el reintento **vuelve a registrar el audio** en el codificador antes de devolver el mensaje. Así el reintento también lleva sonido, aunque haya pasado más de una hora desde el envío original.
+If a recipient's phone can't decrypt the message, it asks for a resend, and Baileys re-encodes it through `getMessage`. The client stores every sent message **together with its audio** (`rememberSentMessage`), and when handling a retry it **re-registers the audio** with the encoder before returning the message. That way the retry also carries sound, even if more than an hour has passed since the original send.
 
-## Paso 6 · Subida, autoverificación y envío cifrado
+## Step 6 · Upload, self-check and encrypted send
 
 [`src/whatsapp/sender.js`](src/whatsapp/sender.js)
 
-1. Sube el `.ogg` con `prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })`.
-2. Sube el `.webp` con `prepareWAMessageMedia({ sticker, isAnimated: true })`.
-3. Comprueba que todas las claves y hashes devueltos miden 32 bytes y construye el `AudioMessage` (forma de onda de 64 bytes, `streamingSidecar` si existe, sin `ptt`) y el `StickerMessage` (512×512, animado).
-4. Registra el par con `attachSoundToSticker(fileSha256, audio, emoji)` y genera el mensaje con `generateWAMessageFromContent`.
-5. **Autoverificación antes de enviar**: codifica el mensaje y pasa `inspectSoundStickerWire()`. Si algo no cuadra, aborta sin transmitir nada.
-6. Lo recuerda para posibles reintentos y lo envía con `sock.relayMessage(chatJid, message, { messageId })`, que marca la estanza como `mediatype="sticker"`.
+1. Uploads the `.ogg` with `prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: false })`.
+2. Uploads the `.webp` with `prepareWAMessageMedia({ sticker, isAnimated: true })`.
+3. Checks that every key and hash returned is 32 bytes long and builds the `AudioMessage` (64-byte waveform, `streamingSidecar` if present, no `ptt`) and the `StickerMessage` (512×512, animated).
+4. Registers the pair with `attachSoundToSticker(fileSha256, audio, emoji)` and builds the message with `generateWAMessageFromContent`.
+5. **Self-check before sending**: it encodes the message and runs `inspectSoundStickerWire()`. If anything is off, it aborts without transmitting anything.
+6. Remembers it for possible retries and sends it with `sock.relayMessage(chatJid, message, { messageId })`, which marks the stanza as `mediatype="sticker"`.
 
-## Paso 7 · Servidor local, interfaz y Auto-Bot
+## Step 7 · Local server, interface and Auto-Bot
 
-- **Servidor HTTP nativo de Node.js**, sin frameworks ([`src/server.js`](src/server.js), [`src/api/routes.js`](src/api/routes.js)):
-  - Multipart nativo con `new Response(buffer, { headers }).formData()` y límite de 80 MB por archivo.
-  - Peticiones `Range` (incluido `bytes=-N`) con respuesta `206`, y `ETag`/`304` para no volver a descargar lo que ya tiene el navegador.
-  - **Server-Sent Events** (`/api/events`): QR, estado de la conexión, chats, biblioteca, registro de actividad y progreso de construcción en tiempo real.
-  - Al arrancar limpia restos antiguos de `data/tmp/` (trabajos interrumpidos por un cierre brusco). Cada construcción borra sus temporales al terminar, también si falla.
-- **Cliente de WhatsApp** ([`src/whatsapp/client.js`](src/whatsapp/client.js)):
-  - Sesión persistente (`useMultiFileAuthState` en `data/auth/`) y versión actual de WhatsApp Web (`fetchLatestBaileysVersion`).
-  - QR como DataURL y vinculación por código de 8 dígitos (`requestPairingCode`, esperando a que el socket esté listo).
-  - Sincronización de grupos y contactos, y resolución de números con `onWhatsApp()`.
-  - **Auto-Bot** opcional en tu chat propio, con protección anti-bucle: si te envías un video cuyo texto contiene la palabra clave, lo convierte, lo guarda en la biblioteca y te responde con el sticker (si el texto incluye «cuadrado» o «crop», recorta en vez de encajar).
-- **Interfaz web** ([`public/`](public/)): HTML, CSS y JavaScript sin dependencias. Arrastrar y soltar, pegar con `Ctrl+V`, grabación con `MediaRecorder`, editor de tramo con asas arrastrables, vista previa del encuadre en directo, vista previa estilo chat, tema claro/oscuro y diseño adaptado a móvil.
+- **Plain Node.js HTTP server**, no frameworks ([`src/server.js`](src/server.js), [`src/api/routes.js`](src/api/routes.js)):
+  - Native multipart parsing with `new Response(buffer, { headers }).formData()` and an 80 MB limit per file.
+  - `Range` requests (including `bytes=-N`) with `206` responses, and `ETag`/`304` so the browser doesn't re-download what it already has.
+  - **Server-Sent Events** (`/api/events`): QR code, connection state, chats, library, activity log and build progress in real time.
+  - On startup it clears old leftovers in `data/tmp/` (jobs cut short by a crash). Each build deletes its temporary files when done, even if it fails.
+- **WhatsApp client** ([`src/whatsapp/client.js`](src/whatsapp/client.js)):
+  - Persistent session (`useMultiFileAuthState` in `data/auth/`) and the current WhatsApp Web version (`fetchLatestBaileysVersion`).
+  - QR code as a DataURL and 8-digit pairing code (`requestPairingCode`, waiting until the socket is ready).
+  - Group and contact sync, and phone number lookup with `onWhatsApp()`.
+  - Optional **Auto-Bot** in your own chat, with loop protection: if you send yourself a video whose caption contains the keyword, it converts it, saves it to the library and replies with the sticker (if the caption includes «cuadrado» or «crop», it crops instead of fitting).
+- **Web interface** ([`public/`](public/)): dependency-free HTML, CSS and JavaScript. Drag and drop, paste with `Ctrl+V`, recording with `MediaRecorder`, a segment editor with draggable handles, live framing preview, chat-style preview, light/dark theme, English/Spanish interface ([`public/i18n.js`](public/i18n.js)) and a mobile-friendly layout. The only font (Bricolage Grotesque, OFL license) is bundled in `public/fonts/`, so the page never loads anything from the internet.
 
-## Seguridad del servidor local
+## Local server security
 
-El servidor escucha por defecto solo en `127.0.0.1`, pero eso no basta: cualquier web abierta en el mismo navegador podría intentar hacer peticiones a `http://127.0.0.1:3456`. Por eso [`src/api/routes.js`](src/api/routes.js) (`checkRequestOrigin`) aplica estas reglas:
+The server listens on `127.0.0.1` by default, but that's not enough on its own: any website open in the same browser could try to send requests to `http://127.0.0.1:3456`. So [`src/api/routes.js`](src/api/routes.js) (`checkRequestOrigin`) enforces these rules:
 
-- **Protección contra DNS rebinding**: si el servidor está ligado a loopback, la cabecera `Host` debe ser `localhost`, `127.0.0.1` o `[::1]`.
-- **Protección CSRF**: en peticiones que modifican algo (`POST`, `PATCH`, `DELETE`), si llega `Origin` debe coincidir con el `Host`.
-- Las peticiones a `/api/` marcadas por el navegador como `Sec-Fetch-Site: cross-site` o `same-site` se rechazan con `403`.
-- **Identificadores generados por el servidor**: el id de cada sticker lo decide siempre el servidor (`stk_<timestamp>_<hex>`), nunca el cliente, para que no pueda usarse para escribir o borrar fuera de `data/`.
-- Las rutas estáticas se resuelven dentro de `public/` y las rutas con codificación inválida devuelven `400`.
+- **DNS rebinding protection**: when bound to loopback, the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`.
+- **CSRF protection**: on requests that change something (`POST`, `PATCH`, `DELETE`), any `Origin` header must match the `Host`.
+- Requests to `/api/` that the browser marks as `Sec-Fetch-Site: cross-site` or `same-site` are rejected with `403`.
+- **Server-generated IDs**: every sticker's ID is always chosen by the server (`stk_<timestamp>_<hex>`), never by the client, so it can't be used to write or delete outside `data/`.
+- Static paths are resolved inside `public/`, and paths with invalid encoding return `400`.
 
-## Arquitectura del código
+## Code architecture
 
 ```text
 soundstick/
-├── iniciar.bat / iniciar.sh  # Lanzadores: comprueban Node y FFmpeg, instalan dependencias y abren el navegador
-├── package.json              # ESM, dependencias mínimas (baileys, protobufjs, pino, qrcode)
+├── iniciar.bat / iniciar.sh  # Launchers: check Node and FFmpeg, install dependencies, open the browser
+├── package.json              # ESM, minimal dependencies (baileys, protobufjs, pino, qrcode)
 ├── src/
-│   ├── server.js             # Arranque, aviso de FFmpeg, puerto ocupado y cierre limpio
-│   ├── config.js             # Rutas (SOUNDSTICK_DATA_DIR), límites de WhatsApp y ajustes
+│   ├── server.js             # Startup, FFmpeg warning, port-in-use handling and clean shutdown
+│   ├── config.js             # Paths (SOUNDSTICK_DATA_DIR), WhatsApp limits and settings
+│   ├── i18n.js               # Server message language (English/Spanish)
 │   ├── media/
-│   │   ├── ffmpeg.js         # Llamadas seguras (execFile/spawn) a ffmpeg y ffprobe
-│   │   ├── webp.js           # RIFF/WebP, EXIF 0x5741 e imagen fija → WebP animado
-│   │   ├── audio.js          # PCM 48 kHz → Ogg/Opus, ajuste de bitrate y forma de onda
-│   │   ├── sticker.js        # 512×512 (encuadre, sincronía, presupuesto de KB)
-│   │   └── builder.js        # Orquestador: audio → EXIF → imagen → verificación
+│   │   ├── ffmpeg.js         # Safe calls (execFile/spawn) to ffmpeg and ffprobe
+│   │   ├── webp.js           # RIFF/WebP, EXIF 0x5741 and still image → animated WebP
+│   │   ├── audio.js          # 48 kHz PCM → Ogg/Opus, bitrate control and waveform
+│   │   ├── sticker.js        # 512×512 (framing, sync, KB budget)
+│   │   └── builder.js        # Orchestrator: audio → EXIF → image → verification
 │   ├── whatsapp/
-│   │   ├── protobuf.js       # Parche encode/decode del campo 134 e inspector de cable
-│   │   ├── sender.js         # Subida E2E, autoverificación y relayMessage
-│   │   └── client.js         # Sesión, QR, código de 8 dígitos, chats, reintentos y Auto-Bot
+│   │   ├── protobuf.js       # Field 134 encode/decode patch and wire inspector
+│   │   ├── sender.js         # E2E upload, self-check and relayMessage
+│   │   └── client.js         # Session, QR, 8-digit code, chats, retries and Auto-Bot
 │   ├── storage/
-│   │   └── library.js        # Biblioteca local y reetiquetado EXIF sin recodificar
+│   │   └── library.js        # Local library and EXIF re-tagging without re-encoding
 │   └── api/
-│       └── routes.js         # API REST, SSE, Range/ETag, seguridad y archivos estáticos
-├── public/                   # Interfaz web (index.html, styles.css, app.js, favicon.svg)
-├── test/                     # Pruebas con node:test (aisladas en una carpeta temporal)
-└── data/                     # Se crea al usarla. Sesión, biblioteca y ajustes. NUNCA se sube a Git
+│       └── routes.js         # REST API, SSE, Range/ETag, security and static files
+├── public/                   # Web interface (index.html, styles.css, app.js, i18n.js, favicon.svg, fonts/)
+├── test/                     # node:test tests (isolated in a temporary folder)
+└── data/                     # Created on first use. Session, library and settings. NEVER pushed to Git
 ```
 
-## Pruebas automatizadas
+## Automated tests
 
 ```bash
 npm test
 ```
 
-Usa el ejecutor nativo `node:test`. [`test/setup.js`](test/setup.js) crea una carpeta de datos temporal (`SOUNDSTICK_DATA_DIR`) y la borra al terminar, así que **las pruebas nunca tocan tu `data/`** (ni tu sesión de WhatsApp ni tu biblioteca). Lo que se prueba:
+Uses the built-in `node:test` runner. [`test/setup.js`](test/setup.js) creates a temporary data folder (`SOUNDSTICK_DATA_DIR`) and deletes it afterwards, so **tests never touch your `data/`** (neither your WhatsApp session nor your library). What's covered:
 
-- **`webp.test.js`**: EXIF little/big-endian con `sound-sha256` e imagen fija → WebP animado de 2 cuadros.
-- **`protobuf.test.js`**: codificación y decodificación `134 → 1 → 26 → 26`, `DeviceSentMessage`, reintentos y el flujo de envío con un socket simulado.
-- **`media.test.js`**: pipeline real con FFmpeg sobre medios sintéticos (video, PNG + WAV estéreo, GIF con otro audio en bucle y video de más de 6 s que activa el planificador).
-- **`api.test.js`**: API HTTP de principio a fin (salud, análisis, construcción con eventos de progreso, `Range`, edición EXIF, borrado) y las protecciones de seguridad (CSRF, `Sec-Fetch-Site`, DNS rebinding e id del cliente ignorado).
+- **`webp.test.js`**: little/big-endian EXIF with `sound-sha256`, and still image → 2-frame animated WebP.
+- **`protobuf.test.js`**: `134 → 1 → 26 → 26` encoding and decoding, `DeviceSentMessage`, retries and the send flow with a mock socket.
+- **`media.test.js`**: the real FFmpeg pipeline on synthetic media (video, PNG + stereo WAV, GIF with separate looped audio, and a video over 6 s that triggers the planner).
+- **`api.test.js`**: the HTTP API end to end (health, probe, build with progress events, `Range`, EXIF editing, deletion) and the security protections (CSRF, `Sec-Fetch-Site`, DNS rebinding and ignored client ID).
 
-No se conecta a WhatsApp en ningún momento: el envío se prueba con un socket simulado.
+It never connects to WhatsApp: sending is tested with a mock socket.
