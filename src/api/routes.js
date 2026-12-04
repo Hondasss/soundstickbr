@@ -436,7 +436,9 @@ export function createRequestHandler({ whatsapp, library }) {
         const info = await probeMedia(filePath);
         // Forma de onda para el editor de tramo (opcional: si falla, se recorta sin ella)
         if (info.hasAudio) {
-          info.waveform = await computeWaveform(filePath, 160, 2000)
+          // ~50 barras por segundo (entre 160 y 6000) para que el zoom del editor tenga detalle
+          const bars = Math.max(160, Math.min(6000, Math.round((Number(info.duration) || 0) * 50)));
+          info.waveform = await computeWaveform(filePath, bars, 2000)
             .then((levels) => Array.from(levels))
             .catch(() => null);
         }

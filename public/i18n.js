@@ -80,6 +80,10 @@
       'trim.play': 'Play this part',
       'trim.length': 'Length: {len}',
       'trim.max': ' (max)',
+      'trim.zoomHint': 'Scroll over the timeline to zoom · Shift + scroll to move',
+      'trim.zoomIn': 'Zoom in',
+      'trim.zoomOut': 'Zoom out',
+      'trim.zoomFit': 'Fit',
       'trim.endBeforeStart': 'The end has to come after the start.',
 
       'audio.title': 'Audio',
@@ -380,6 +384,10 @@
       'trim.play': 'Probar el trozo',
       'trim.length': 'Duración: {len}',
       'trim.max': ' (máximo)',
+      'trim.zoomHint': 'Rueda del ratón sobre la línea para hacer zoom · Mayús + rueda para moverte',
+      'trim.zoomIn': 'Acercar',
+      'trim.zoomOut': 'Alejar',
+      'trim.zoomFit': 'Ver todo',
       'trim.endBeforeStart': 'El final tiene que ir después del inicio.',
 
       'audio.title': 'Audio',

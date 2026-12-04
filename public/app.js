@@ -259,20 +259,38 @@
     const summary = q('summary');
     const timeline = q('timeline');
     const actions = q('media-actions');
-    const wave = el('div', { className: 'tl-wave', 'aria-hidden': 'true' });
+    // Forma de onda en canvas: solo se dibuja la parte visible, así el zoom no pierde detalle
+    const wave = el('canvas', { className: 'tl-wave', 'aria-hidden': 'true' });
     track.prepend(wave);
+    const ruler = el('div', { className: 'tl-ruler', 'aria-hidden': 'true' });
+    const zoomLevel = el('span', { className: 'tl-zoom-level' });
+    const zoomBtn = (key, label, onclick) =>
+      el('button', { type: 'button', className: 'btn btn-ghost btn-sm tl-zoom-btn', 'data-i18n-attr': `title:${key}`, title: t(key), onclick }, label);
+    timeline.append(
+      ruler,
+      el(
+        'div',
+        { className: 'tl-zoom' },
+        el('span', { className: 'tl-hint', 'data-i18n': 'trim.zoomHint' }, t('trim.zoomHint')),
+        el(
+          'div',
+          { className: 'tl-zoom-ctl' },
+          zoomBtn('trim.zoomOut', '−', () => zoomBy(1.6)),
+          zoomLevel,
+          zoomBtn('trim.zoomIn', '+', () => zoomBy(1 / 1.6)),
+          el('button', { type: 'button', className: 'btn btn-ghost btn-sm tl-zoom-btn', 'data-i18n': 'trim.zoomFit', onclick: () => setView(0, total) }, t('trim.zoomFit'))
+        )
+      )
+    );
     let waveLevels = null;
 
-    /** Dibuja la forma de onda del archivo completo detrás de la selección. */
+    /** Guarda la forma de onda del archivo completo; se pinta detrás de la selección. */
     function setWave(levels) {
       const list = Array.isArray(levels) && levels.length ? levels : null;
       if (list === waveLevels) return;
       waveLevels = list;
       track.classList.toggle('has-wave', Boolean(list));
-      wave.replaceChildren(
-        ...(list || []).map((v) => el('i', { style: `height:${Math.max(6, Math.min(100, Number(v) || 0))}%` }))
-      );
-      if (list) render(false);
+      render(false);
     }
 
     let total = 0;
@@ -281,6 +299,105 @@
     let media = null;
     let raf = 0;
     let drag = null;
+
+    // Zoom: ventana visible [viewFrom, viewFrom + span()] dentro del archivo
+    const MIN_VIEW_SECONDS = 0.5;
+    let viewFrom = 0;
+    let viewSpan = 0; // 0 = todo el archivo
+    const span = () => (viewSpan > 0 && viewSpan < total ? viewSpan : total);
+    const pct = (sec) => ((sec - viewFrom) / span()) * 100;
+
+    function setView(from, nextSpan) {
+      if (!(total > 0)) return;
+      const s = Math.max(Math.min(MIN_VIEW_SECONDS, total), Math.min(total, nextSpan));
+      viewSpan = s >= total ? 0 : s;
+      viewFrom = viewSpan ? Math.max(0, Math.min(total - viewSpan, from)) : 0;
+      render(false);
+      updateHead();
+    }
+
+    /** Zoom con los botones: se ancla en el inicio del tramo si se ve, si no en el centro. */
+    function zoomBy(factor) {
+      const s = span();
+      const anchor = start >= viewFrom && start <= viewFrom + s ? start : viewFrom + s / 2;
+      const next = s * factor;
+      setView(anchor - ((anchor - viewFrom) / s) * next, next);
+    }
+
+    function drawWave() {
+      const w = wave.clientWidth;
+      const h = wave.clientHeight;
+      if (!w || !h) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (wave.width !== Math.round(w * dpr) || wave.height !== Math.round(h * dpr)) {
+        wave.width = Math.round(w * dpr);
+        wave.height = Math.round(h * dpr);
+      }
+      const ctx = wave.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      if (!waveLevels || !(total > 0)) return;
+      const css = getComputedStyle(track);
+      const colors = { in: css.getPropertyValue('--ink').trim(), out: css.getPropertyValue('--ink-3').trim() };
+      const n = waveLevels.length;
+      const perBar = total / n;
+      const slot = 3; // 2 px de barra + 1 px de hueco
+      const s = span();
+      for (let x = 0; x + slot <= w + 0.5; x += slot) {
+        const t0 = viewFrom + (x / w) * s;
+        const t1 = viewFrom + ((x + slot) / w) * s;
+        const i0 = Math.min(n - 1, Math.floor(t0 / perBar));
+        const i1 = Math.min(n, Math.max(i0 + 1, Math.ceil(t1 / perBar)));
+        let v = 0;
+        for (let i = i0; i < i1; i++) v = Math.max(v, Number(waveLevels[i]) || 0);
+        const bh = Math.max(0.06, Math.min(1, v / 100)) * h;
+        const mid = (t0 + t1) / 2;
+        const inside = mid >= start && mid <= start + len;
+        ctx.globalAlpha = inside ? 0.8 : 0.45;
+        ctx.fillStyle = inside ? colors.in : colors.out;
+        ctx.fillRect(x, (h - bh) / 2, slot - 1, bh);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const RULER_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+    let rulerKey = '';
+    function fmtTick(sec, step) {
+      const dec = step < 1 ? 1 : 0;
+      if (total < 60) return `${sec.toFixed(dec)}${NBSP}s`;
+      const m = Math.floor(sec / 60 + 1e-9);
+      return `${m}:${(sec - m * 60).toFixed(dec).padStart(dec ? 4 : 2, '0')}`;
+    }
+    function drawRuler() {
+      const w = track.clientWidth;
+      const s = span();
+      const key = `${viewFrom}|${s}|${w}|${total}`;
+      if (!w || key === rulerKey) return;
+      rulerKey = key;
+      const fit = Math.max(2, Math.floor(w / 72));
+      const step = RULER_STEPS.find((x) => s / x <= fit) ?? RULER_STEPS[RULER_STEPS.length - 1];
+      const first = Math.ceil(viewFrom / step - 1e-9);
+      const ticks = [];
+      for (let i = first; i * step <= viewFrom + s + 1e-9; i++) {
+        const p = pct(i * step);
+        ticks.push(el('span', { className: p < 4 ? 'l' : p > 96 ? 'r' : null, style: `left:${p}%` }, fmtTick(i * step, step)));
+      }
+      ruler.replaceChildren(...ticks);
+      const z = total / s;
+      zoomLevel.textContent = `${z < 10 ? round1(z) : Math.round(z)}×`;
+    }
+
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => {
+        rulerKey = '';
+        if (total > 0) render(false);
+      }).observe(track);
+    }
+    // Al cambiar de tema claro/oscuro hay que repintar el canvas con los colores nuevos
+    new MutationObserver(() => total > 0 && drawWave()).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
 
     function clamp() {
       start = Math.max(0, Number(start) || 0);
@@ -299,14 +416,17 @@
       }
       timeline.classList.toggle('hidden', !(total > 0));
       if (total > 0) {
-        sel.style.left = `${(start / total) * 100}%`;
-        sel.style.width = `${(len / total) * 100}%`;
-        // Resaltar las barras de la forma de onda que caen dentro del tramo
-        const bars = wave.children;
-        for (let i = 0; i < bars.length; i++) {
-          const at = ((i + 0.5) / bars.length) * total;
-          bars[i].classList.toggle('in', at >= start && at <= start + len);
-        }
+        // Solo la parte del tramo que cae dentro de la vista; los bordes cortados se marcan
+        const viewEnd = viewFrom + span();
+        const a = Math.max(start, viewFrom);
+        const b = Math.min(start + len, viewEnd);
+        sel.classList.toggle('hidden', b <= a);
+        sel.classList.toggle('cut-l', start < viewFrom - 1e-6);
+        sel.classList.toggle('cut-r', start + len > viewEnd + 1e-6);
+        sel.style.left = `${pct(a)}%`;
+        sel.style.width = `${Math.max(0, pct(b) - pct(a))}%`;
+        drawWave();
+        drawRuler();
         summary.textContent = `${fmtSec(start)} → ${fmtSec(start + len)} · ${fmtSec(len)}`;
       } else {
         summary.textContent = t('trim.length', { len: fmtSec(len) });
@@ -321,8 +441,15 @@
         head.classList.add('hidden');
         return;
       }
-      head.classList.remove('hidden');
-      head.style.left = `${Math.min(100, (media.currentTime / total) * 100)}%`;
+      const now = media.currentTime;
+      // Con zoom, la vista sigue al cabezal mientras suena
+      if (viewSpan && !media.paused && (now < viewFrom || now > viewFrom + viewSpan)) {
+        viewFrom = Math.max(0, Math.min(total - viewSpan, now - viewSpan * 0.1));
+        render(false);
+      }
+      const p = pct(now);
+      head.classList.toggle('hidden', p < 0 || p > 100);
+      head.style.left = `${Math.min(100, Math.max(0, p))}%`;
     }
 
     /**
@@ -387,6 +514,9 @@
 
     function setTotal(seconds) {
       total = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+      viewFrom = 0;
+      viewSpan = 0;
+      rulerKey = '';
       start = 0;
       len = total > 0 ? Math.min(DEFAULT_SECONDS, total) : DEFAULT_SECONDS;
       render();
@@ -404,12 +534,39 @@
 
     const timeAt = (clientX) => {
       const r = track.getBoundingClientRect();
-      return Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * total;
+      return viewFrom + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * span();
     };
+    // Al arrastrar se encaja en décimas de segundo: lo que se ve es exactamente lo que se recorta
+    const snapAt = (clientX) => Math.min(total, round1(timeAt(clientX)));
+
+    // Rueda sobre la línea: zoom centrado en el ratón. Mayús + rueda (o scroll horizontal): desplazar
+    track.addEventListener(
+      'wheel',
+      (e) => {
+        if (!(total > 0)) return;
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? track.clientWidth : 1;
+        const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+        if (sideways) {
+          if (!viewSpan) return;
+          e.preventDefault();
+          const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit;
+          setView(viewFrom + (dx / track.clientWidth) * viewSpan, viewSpan);
+          return;
+        }
+        const dy = e.deltaY * unit;
+        if (dy > 0 && !viewSpan) return; // sin zoom, alejar deja hacer scroll a la página
+        e.preventDefault();
+        const s = span();
+        const at = timeAt(e.clientX);
+        const next = s * Math.exp(Math.max(-250, Math.min(250, dy)) * 0.0025);
+        setView(at - ((at - viewFrom) / s) * next, next);
+      },
+      { passive: false }
+    );
 
     track.addEventListener('pointerdown', (e) => {
       if (!(total > 0)) return;
-      const at = timeAt(e.clientX);
+      const at = snapAt(e.clientX);
       const handle = e.target.closest('.tl-handle');
       if (handle) drag = { type: handle.dataset.handle };
       else if (e.target.closest('.tl-sel')) drag = { type: 'move', offset: at - start };
@@ -425,7 +582,7 @@
     });
     track.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const at = timeAt(e.clientX);
+      const at = snapAt(e.clientX);
       if (drag.type === 'start') {
         const end = start + len;
         const next = Math.max(Math.max(0, end - MAX_SECONDS), Math.min(at, end - MIN_SECONDS));
@@ -463,7 +620,11 @@
         render(false);
       }
     });
-    startIn.addEventListener('change', () => render());
+    startIn.addEventListener('change', () => {
+      render();
+      // Con zoom, si el inicio escrito queda fuera de la vista, llevar la vista hasta él
+      if (viewSpan && (start < viewFrom || start > viewFrom + viewSpan)) setView(start - viewSpan * 0.2, viewSpan);
+    });
     durIn.addEventListener('change', () => render());
 
     q('mark-start').addEventListener('click', () => {

@@ -493,15 +493,41 @@ code {
 /* Forma de onda dentro de la línea de tiempo */
 .tl-wave {
   position: absolute;
-  inset: 6px 0;
-  display: flex;
-  align-items: center;
-  gap: 1px;
+  left: 0;
+  top: 6px;
+  width: 100%;
+  height: calc(100% - 12px);
   pointer-events: none;
   z-index: 1; /* por encima del relleno de la selección, por debajo de las asas */
 }
-.tl-wave i { flex: 1; min-width: 1px; border-radius: 1px; background: var(--ink-3); opacity: 0.45; }
-.tl-wave i.in { background: var(--ink); opacity: 0.8; }
+.tl-track:not(.has-wave) .tl-wave { display: none; }
+
+/* Tramo cortado por el zoom: el borde que queda fuera se marca discontinuo y sin asa */
+.tl-sel.cut-l { border-left-style: dashed; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.tl-sel.cut-r { border-right-style: dashed; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tl-sel.cut-l .tl-handle[data-handle='start'],
+.tl-sel.cut-r .tl-handle[data-handle='end'] { display: none; }
+
+/* Regla de tiempos y controles de zoom */
+.tl-ruler {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.tl-ruler span { position: absolute; top: 0; padding-top: 5px; white-space: nowrap; transform: translateX(-50%); }
+.tl-ruler span::before { content: ''; position: absolute; top: 0; left: 50%; width: 1px; height: 4px; background: var(--ink-3); opacity: 0.6; }
+.tl-ruler span.l { transform: none; }
+.tl-ruler span.l::before { left: 0; }
+.tl-ruler span.r { transform: translateX(-100%); }
+.tl-ruler span.r::before { left: auto; right: 0; }
+.tl-zoom { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-3); }
+.tl-zoom-ctl { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.tl-zoom-btn { min-width: 30px; padding-left: 8px; padding-right: 8px; }
+.tl-zoom-level { min-width: 3.4em; text-align: center; font-variant-numeric: tabular-nums; }
+@media (hover: none) { .tl-hint { display: none; } }
 .tl-track.has-wave { height: 58px; background: var(--sheet-2); }
 .tl-handle { z-index: 2; }
 .tl-head { z-index: 3; }
