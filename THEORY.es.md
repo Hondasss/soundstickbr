@@ -132,7 +132,7 @@ Durante la construcción, el servidor emite eventos de progreso por SSE (`audio`
 
 [`src/media/sticker.js`](src/media/sticker.js)
 
-- **`libwebp` y no `libwebp_anim`**: `libwebp_anim` reutiliza bloques de cuadros anteriores al bajar la calidad y deja artefactos fantasma en escenas con movimiento. Codificando cuadro a cuadro con `libwebp` cada fotograma queda limpio y el peso total es predecible (`bytes_por_cuadro × fps × duración`).
+- **`libwebp_anim`, con `libwebp` como respaldo**: WebP no tiene compensación de movimiento real, así que `libwebp` cuadro a cuadro guarda cada fotograma entero (todos son clave) y el peso crece en proporción a los FPS. `libwebp_anim` (el `WebPAnimEncoder` de libwebp) guarda solo el rectángulo que cambia respecto al cuadro anterior. En un clip de 10 s a 360p y a la misma calidad pesó ~3× menos (300 KB frente a 960 KB), lo que con el límite de 500 KB supone pasar de 6 fps a 12 fps y con más calidad. Medido por bloques de 16×16 frente al original, no dejó fantasmas. Si el FFmpeg instalado no trae `libwebp_anim`, el planificador vuelve a `libwebp`.
 - **Encuadre 512×512 RGBA**
   - `contain` (completo): escala manteniendo proporción y rellena con transparencia.
   - `cover` / `top` / `bottom` / `left` / `right` (y `cropRect` normalizado): recorte cuadrado exacto.
@@ -142,8 +142,9 @@ Durante la construcción, el servidor emite eventos de progreso por SSE (`audio`
   - `trim` / `keep`: recorta al largo del audio o deja cada duración como está.
 - **Planificador de calidad y FPS**
   - Reserva ~2 KB para el chunk EXIF dentro del límite (500 KB por defecto, configurable hasta 950 KB).
-  - En clips cortos (≤ 6 s) prueba primero un pase directo a `15 fps, q=55`.
-  - Si no cabe o el clip es largo, extrae hasta 3 ventanas de muestra de 1 s (sin pérdida, en `ffv1`), mide en paralelo el coste medio por cuadro en 8 niveles de calidad (`75` a `4`), elige la combinación con más FPS (`15 → 5`) y más calidad que cabe en el presupuesto y en `MAX_FRAMES = 180`, y codifica el clip final.
+  - En clips cortos (≤ 6 s) prueba primero un pase directo a `20 fps, q=55`.
+  - Si no cabe o el clip es largo, extrae hasta 3 ventanas de muestra de 2 s a 12 fps (sin pérdida, en `ffv1`) y mide en paralelo el coste medio por cuadro en 8 niveles de calidad (`75` a `4`). Como la codificación entre cuadros hace que el coste crezca más despacio que los FPS, predice `coste × 12 × duración × (fps / 12)^0.8`.
+  - Después recorre niveles de preferencia (`≥ 15 fps con q ≥ 60` → `≥ 12 fps con q ≥ 45` → `≥ 8 fps con q ≥ 32` → cualquiera con q ≥ 14), se queda con la combinación de más FPS (`20 → 5`) y más calidad que cabe en el presupuesto y en `MAX_FRAMES = 180`, y codifica el clip final.
 
 ## Paso 3 · Imágenes fijas convertidas a WebP animado
 

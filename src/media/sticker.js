@@ -2,19 +2,31 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { LIMITS } from '../config.js';
 import { tr } from '../i18n.js';
-import { runFfmpeg, probeMedia } from './ffmpeg.js';
+import { runFfmpeg, probeMedia, hasEncoder } from './ffmpeg.js';
 import { parseWebp, injectExifIntoWebp, buildAnimatedWebpFromStill } from './webp.js';
 
 const STICKER_SIZE = LIMITS.STICKER_SIZE;
 const SHORT_CLIP_SECONDS = 6;
-const DIRECT_ENCODE = Object.freeze({ fps: 15, quality: 55 });
-const FPS_LADDER = Object.freeze([15, 12, 10, 8, 6, 5]);
+// libwebp_anim (WebPAnimEncoder) solo guarda lo que cambia entre cuadros: ~3× menos peso
+// que codificar cada cuadro entero con libwebp, así que caben el doble de FPS en 500 KB.
+const VIDEO_ENCODER = 'libwebp_anim';
+const FALLBACK_ENCODER = 'libwebp';
+const DIRECT_ENCODE = Object.freeze({ fps: 20, quality: 55 });
+const FPS_LADDER = Object.freeze([20, 15, 12, 10, 8, 6, 5]);
 const QUALITY_LADDER = Object.freeze([75, 60, 45, 32, 22, 14, 8, 4]);
-const QUALITY_FLOORS = Object.freeze([32, 14]);
+// Preferencias en orden: primero fluidez con buena calidad, luego se cede de forma gradual
+const PLAN_TIERS = Object.freeze([
+  { minFps: 15, minQuality: 60 },
+  { minFps: 12, minQuality: 45 },
+  { minFps: 8, minQuality: 32 },
+  { minFps: 0, minQuality: 14 }
+]);
+// Con codificación entre cuadros, el coste crece menos que linealmente con los FPS
+const FPS_COST_EXPONENT = 0.8;
 const COMPRESSION_LEVEL = 4;
 const BUDGET_RATIO = 0.94;
 const MAX_FULL_ENCODES = 4;
-const SAMPLE = Object.freeze({ windows: 3, windowSeconds: 1, fps: 10 });
+const SAMPLE = Object.freeze({ windows: 3, windowSeconds: 2, fps: 12 });
 
 const CROP_ALIGN = Object.freeze({
   center: '(iw-ow)/2:(ih-oh)/2',
@@ -106,12 +118,14 @@ function planEncoding({ duration, bytesPerFrame, budgetBytes, maxFrames }) {
   const allowedFps = FPS_LADDER.filter((fps) => fps * duration <= maxFrames);
   const fpsOptions = allowedFps.length ? allowedFps : [FPS_LADDER[FPS_LADDER.length - 1]];
   const qualities = QUALITY_LADDER.filter((q) => Number.isFinite(bytesPerFrame[q]));
-  const predict = (fps, q) => Math.round(bytesPerFrame[q] * fps * duration);
+  const predict = (fps, q) =>
+    Math.round(bytesPerFrame[q] * SAMPLE.fps * duration * (fps / SAMPLE.fps) ** FPS_COST_EXPONENT);
 
-  for (const floor of QUALITY_FLOORS) {
+  for (const { minFps, minQuality } of PLAN_TIERS) {
     for (const fps of fpsOptions) {
+      if (fps < minFps) break;
       for (const quality of qualities) {
-        if (quality < floor) break;
+        if (quality < minQuality) break;
         const predictedBytes = predict(fps, quality);
         if (predictedBytes <= budgetBytes) {
           return { fps, quality, predictedBytes, fitsBudget: true };
@@ -134,7 +148,7 @@ function planEncoding({ duration, bytesPerFrame, budgetBytes, maxFrames }) {
 function lighterSetting({ fps, quality }) {
   const lowerQuality = QUALITY_LADDER.find((q) => q < quality);
   const lowerFps = FPS_LADDER.find((f) => f < fps);
-  if (lowerQuality !== undefined && quality > 14) return { fps, quality: lowerQuality };
+  if (lowerQuality !== undefined && quality > 32) return { fps, quality: lowerQuality };
   if (lowerFps !== undefined) return { fps: lowerFps, quality };
   if (lowerQuality !== undefined) return { fps, quality: lowerQuality };
   return null;
@@ -294,6 +308,8 @@ export async function encodeStickerVisual(
       createdSlice = true;
     }
 
+    const encoder = (await hasEncoder(VIDEO_ENCODER)) ? VIDEO_ENCODER : FALLBACK_ENCODER;
+
     const encodePass = async (outPath, { fps, quality }) => {
       const args = [];
       if (loopInput) args.push('-stream_loop', '-1');
@@ -303,7 +319,7 @@ export async function encodeStickerVisual(
         '-t', targetDur.toFixed(3),
         '-an',
         '-vf', buildVisualFilter({ fps, fitMode, cropRect, freezeExtraSec }),
-        '-c:v', 'libwebp',
+        '-c:v', encoder,
         '-lossless', '0',
         '-q:v', String(quality),
         '-compression_level', String(COMPRESSION_LEVEL),
@@ -353,7 +369,7 @@ export async function encodeStickerVisual(
             await runFfmpeg([
               '-i', samplePath,
               '-an',
-              '-c:v', 'libwebp',
+              '-c:v', encoder,
               '-lossless', '0',
               '-q:v', String(q),
               '-compression_level', String(COMPRESSION_LEVEL),
@@ -362,7 +378,9 @@ export async function encodeStickerVisual(
             ]);
             const buf = fs.readFileSync(probeWebp);
             const winfo = parseWebp(buf);
-            return [q, buf.length / Math.max(1, winfo?.frames || 1)];
+            // libwebp_anim fusiona cuadros idénticos: contar por duración, no por cuadros guardados
+            const sampledFrames = Math.round((winfo?.duration || 0) * SAMPLE.fps) || winfo?.frames || 1;
+            return [q, buf.length / Math.max(1, sampledFrames)];
           } finally {
             fs.rmSync(probeWebp, { force: true });
           }

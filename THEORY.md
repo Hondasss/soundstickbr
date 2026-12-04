@@ -132,7 +132,7 @@ While building, the server streams progress events over SSE (`audio`, `exif`, `v
 
 [`src/media/sticker.js`](src/media/sticker.js)
 
-- **`libwebp`, not `libwebp_anim`**: `libwebp_anim` reuses blocks from previous frames when quality drops, leaving ghosting artifacts in scenes with motion. Encoding frame by frame with `libwebp` keeps every frame clean and makes the total size predictable (`bytes_per_frame × fps × duration`).
+- **`libwebp_anim`, with `libwebp` as a fallback**: WebP has no real motion compensation, so frame-by-frame `libwebp` stores every frame whole (all keyframes) and the size grows linearly with the FPS. `libwebp_anim` (libwebp's `WebPAnimEncoder`) stores only the rectangle that changed from the previous frame. On a 10 s 360p clip at the same quality it weighed ~3× less (300 KB vs 960 KB), which under the 500 KB limit means going from 6 fps to 12 fps with better quality. Measured per 16×16 block against the source, it showed no ghosting. If the installed FFmpeg lacks `libwebp_anim`, the planner falls back to `libwebp`.
 - **512×512 RGBA framing**
   - `contain` (full): scales while keeping the aspect ratio and pads with transparency.
   - `cover` / `top` / `bottom` / `left` / `right` (and a normalized `cropRect`): exact square crop.
@@ -142,8 +142,9 @@ While building, the server streams progress events over SSE (`audio`, `exif`, `v
   - `trim` / `keep`: cuts to the audio length, or leaves both lengths as they are.
 - **Quality and FPS planner**
   - Reserves ~2 KB for the EXIF chunk inside the limit (500 KB by default, configurable up to 950 KB).
-  - For short clips (≤ 6 s) it first tries a direct pass at `15 fps, q=55`.
-  - If that doesn't fit or the clip is long, it extracts up to 3 one-second sample windows (lossless, in `ffv1`), measures the average cost per frame at 8 quality levels (`75` down to `4`) in parallel, picks the combination with the most FPS (`15 → 5`) and highest quality that fits both the budget and `MAX_FRAMES = 180`, and encodes the final clip.
+  - For short clips (≤ 6 s) it first tries a direct pass at `20 fps, q=55`.
+  - If that doesn't fit or the clip is long, it extracts up to 3 two-second sample windows at 12 fps (lossless, in `ffv1`) and measures the average cost per frame at 8 quality levels (`75` down to `4`) in parallel. Since inter-frame coding makes the cost grow slower than the FPS, it predicts `cost × 12 × duration × (fps / 12)^0.8`.
+  - It then walks preference tiers (`≥ 15 fps with q ≥ 60` → `≥ 12 fps with q ≥ 45` → `≥ 8 fps with q ≥ 32` → anything with q ≥ 14), taking the most FPS (`20 → 5`) and highest quality that fit both the budget and `MAX_FRAMES = 180`, and encodes the final clip.
 
 ## Step 3 · Still images turned into animated WebP
 

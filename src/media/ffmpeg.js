@@ -28,6 +28,21 @@ export async function checkFfmpeg() {
   }
 }
 
+const encoderCache = new Map();
+
+/** Indica si el FFmpeg instalado incluye un encoder (resultado cacheado). */
+export function hasEncoder(name) {
+  if (!encoderCache.has(name)) {
+    encoderCache.set(
+      name,
+      execFileAsync(FFMPEG_BIN, ['-hide_banner', '-h', `encoder=${name}`], { timeout: 10_000 })
+        .then(({ stdout }) => !/is not recognized|Unknown encoder/i.test(stdout))
+        .catch(() => false)
+    );
+  }
+  return encoderCache.get(name);
+}
+
 export async function runFfmpeg(args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   try {
     const { stdout, stderr } = await execFileAsync(
