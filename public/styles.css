@@ -490,6 +490,48 @@ code {
   pointer-events: none;
 }
 
+/* Forma de onda dentro de la línea de tiempo */
+.tl-wave {
+  position: absolute;
+  inset: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+  z-index: 1; /* por encima del relleno de la selección, por debajo de las asas */
+}
+.tl-wave i { flex: 1; min-width: 1px; border-radius: 1px; background: var(--ink-3); opacity: 0.45; }
+.tl-wave i.in { background: var(--ink); opacity: 0.8; }
+.tl-track.has-wave { height: 58px; background: var(--sheet-2); }
+.tl-handle { z-index: 2; }
+.tl-head { z-index: 3; }
+
+/* Herramienta de YouTube */
+.yt-tool {
+  margin: -10px 0 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-block);
+  background: var(--sheet-2);
+}
+.yt-tool summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  list-style: none;
+  cursor: pointer;
+}
+.yt-tool summary::-webkit-details-marker { display: none; }
+.yt-tool summary .icon { width: 16px; height: 16px; color: var(--ink-2); }
+.yt-tool summary small { margin-left: auto; color: var(--ink-3); font-weight: 500; }
+.yt-tool[open] summary { border-bottom: 1px solid var(--line); }
+.yt-body { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.yt-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.yt-row .num-field input { width: 76px; }
+.yt-body .note { margin: 0; }
+
 .trim-controls { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
 .num-field { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 0.86rem; }
 .num-field input[type='number'] { width: 78px; }
@@ -535,6 +577,7 @@ code {
 input[type='text'],
 input[type='number'],
 input[type='search'],
+input[type='url'],
 input[type='tel'] {
   width: 100%;
   padding: 8px 10px;

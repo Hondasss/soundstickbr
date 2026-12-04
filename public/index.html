@@ -57,6 +57,7 @@
     <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h15M4 15h15M10 3L8 21M16 3l-2 18"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></symbol>
   </svg>
 
@@ -110,6 +111,46 @@
         <button type="button" class="mode-opt" role="radio" aria-checked="false" data-mode="anim-audio" data-i18n="mode.animAudio">GIF + other audio</button>
       </div>
       <p id="modeHelp" class="mode-help"></p>
+
+      <!-- Herramienta: descargar de YouTube como MP4 o MP3 -->
+      <details class="yt-tool" id="ytTool">
+        <summary>
+          <svg class="icon"><use href="#i-download"/></svg>
+          <span data-i18n="yt.title">Get it from YouTube</span>
+          <small data-i18n="yt.formats">MP4 or MP3</small>
+        </summary>
+        <div class="yt-body">
+          <p class="hint" data-i18n="yt.sub">Download a video as MP4, or just its sound as MP3.</p>
+          <div id="ytMissing" class="notice notice-warn hidden" role="status">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <div class="notice-body">
+              <span data-i18n-html="yt.missing.html"><strong>yt-dlp</strong> is needed.</span>
+              <code>winget install -e --id yt-dlp.yt-dlp</code> (Windows) ·
+              <code>brew install yt-dlp</code> (macOS) ·
+              <code>pipx install yt-dlp</code> (Linux)
+            </div>
+          </div>
+          <div class="search-box">
+            <svg class="icon"><use href="#i-link"/></svg>
+            <input id="ytUrl" type="url" inputmode="url" spellcheck="false" autocomplete="off" data-i18n-attr="placeholder:yt.urlPh" />
+          </div>
+          <div class="yt-row">
+            <label class="num-field"><span data-i18n="yt.from">From</span><input id="ytStart" type="text" inputmode="decimal" placeholder="0:00" autocomplete="off" /></label>
+            <label class="num-field"><span data-i18n="yt.to">To</span><input id="ytEnd" type="text" inputmode="decimal" placeholder="0:30" autocomplete="off" /></label>
+            <span class="hint" data-i18n="yt.timeHint">optional</span>
+            <div class="btn-row">
+              <button type="button" class="btn btn-soft btn-sm" id="btnYtMp4"><svg class="icon"><use href="#i-film"/></svg> <span data-i18n="yt.mp4">MP4 video</span></button>
+              <button type="button" class="btn btn-soft btn-sm" id="btnYtMp3"><svg class="icon"><use href="#i-music"/></svg> <span data-i18n="yt.mp3">MP3 audio</span></button>
+            </div>
+          </div>
+          <div id="ytProgress" class="progress hidden" aria-live="polite">
+            <div class="progress-track"><div class="progress-fill" id="ytFill"></div></div>
+            <div class="progress-meta"><span id="ytStage"></span></div>
+          </div>
+          <div id="ytResult" class="notice notice-ok hidden" role="status"></div>
+          <p class="hint note"><svg class="icon"><use href="#i-info"/></svg><span data-i18n="yt.legal">Only download videos you have the right to use.</span></p>
+        </div>
+      </details>
 
       <form id="buildForm" class="creator-form" novalidate>
         <!-- Archivo visual -->

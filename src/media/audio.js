@@ -28,13 +28,13 @@ export function waveformFromPcm(pcm, bars = 64) {
   return Uint8Array.from(levels.map((v) => Math.min(100, Math.round((v / peak) * 100))));
 }
 
-export async function computeWaveform(audioPath, bars = 64) {
+export async function computeWaveform(audioPath, bars = 64, sampleRate = 8000) {
   const pcm = await runFfmpegToBuffer([
     '-i', audioPath,
     '-vn',
     '-f', 's16le',
     '-ac', '1',
-    '-ar', '8000',
+    '-ar', String(sampleRate),
     '-'
   ]);
   return waveformFromPcm(pcm, bars);

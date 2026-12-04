@@ -13,6 +13,8 @@ import {
 } from '../config.js';
 import { checkFfmpeg, probeMedia } from '../media/ffmpeg.js';
 import { buildSoundSticker } from '../media/builder.js';
+import { computeWaveform } from '../media/audio.js';
+import { checkYtDlp, downloadFromYoutube, normalizeYoutubeUrl, parseTimestamp } from '../media/youtube.js';
 import { tr } from '../i18n.js';
 
 const MIME = Object.freeze({
@@ -261,6 +263,14 @@ export function createRequestHandler({ whatsapp, library }) {
     return cachedFfmpeg;
   };
 
+  // yt-dlp se vuelve a comprobar si faltaba, por si el usuario lo instala con la app abierta
+  let cachedYtDlp = null;
+  const getYtDlpInfo = async () => {
+    if (!cachedYtDlp?.ok) cachedYtDlp = await checkYtDlp();
+    return cachedYtDlp;
+  };
+  let youtubeBusy = false;
+
   const broadcast = (event, payload) => {
     const chunk = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const res of sseClients) {
@@ -364,6 +374,7 @@ export function createRequestHandler({ whatsapp, library }) {
         ok: true,
         version: APP_VERSION,
         ffmpeg,
+        ytdlp: await getYtDlpInfo(),
         whatsapp: whatsapp.getStatus(),
         chats: whatsapp.getChats(),
         settings: loadSettings(),
@@ -423,10 +434,69 @@ export function createRequestHandler({ whatsapp, library }) {
       const filePath = await writeUploadedFile(file, tmpBase);
       try {
         const info = await probeMedia(filePath);
+        // Forma de onda para el editor de tramo (opcional: si falla, se recorta sin ella)
+        if (info.hasAudio) {
+          info.waveform = await computeWaveform(filePath, 160, 2000)
+            .then((levels) => Array.from(levels))
+            .catch(() => null);
+        }
         return sendJson(res, 200, { ok: true, info });
       } finally {
         fs.rmSync(filePath, { force: true });
       }
+    }
+
+    // -------- Descarga desde YouTube (MP3 / MP4) --------
+    if (method === 'POST' && pathname === '/api/youtube/download') {
+      const body = await readJsonBody(req);
+      const url = normalizeYoutubeUrl(body.url);
+      if (!url) throw httpError(400, tr('Eso no parece un enlace de YouTube.', 'That doesn’t look like a YouTube link.'));
+      const format = body.format === 'mp3' ? 'mp3' : 'mp4';
+      const start = parseTimestamp(body.start);
+      const end = parseTimestamp(body.end);
+      if (Number.isNaN(start) || Number.isNaN(end) || (start !== null && end !== null && end <= start)) {
+        throw httpError(400, tr('Revisa los tiempos: usa segundos o m:ss, y «Hasta» tiene que ir después de «Desde».', 'Check the times: use seconds or m:ss, and “To” must come after “From”.'));
+      }
+      if (!(await getYtDlpInfo()).ok) {
+        throw httpError(501, tr('yt-dlp no está instalado.', 'yt-dlp is not installed.'));
+      }
+      if (youtubeBusy) throw httpError(409, tr('Ya hay una descarga en curso.', 'A download is already in progress.'));
+
+      youtubeBusy = true;
+      ensureDataDirs();
+      const outDir = path.join(TMP_DIR, `yt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
+      fs.mkdirSync(outDir, { recursive: true });
+      const cleanup = () => fs.rmSync(outDir, { recursive: true, force: true });
+      const progressId = typeof body.progressId === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(body.progressId) ? body.progressId : null;
+      try {
+        const result = await downloadFromYoutube({
+          url,
+          format,
+          start,
+          end,
+          outDir,
+          onProgress: progressId ? (pct) => broadcast('progress', { id: progressId, stage: 'download', pct }) : null
+        });
+        const stat = fs.statSync(result.filePath);
+        res.writeHead(200, {
+          'Content-Type': format === 'mp3' ? 'audio/mpeg' : 'video/mp4',
+          'Content-Length': stat.size,
+          'Cache-Control': 'no-store',
+          'X-File-Name': encodeURIComponent(result.fileName)
+        });
+        const stream = fs.createReadStream(result.filePath);
+        res.on('close', () => {
+          stream.destroy();
+          cleanup();
+        });
+        stream.pipe(res);
+      } catch (err) {
+        cleanup();
+        throw err;
+      } finally {
+        youtubeBusy = false;
+      }
+      return;
     }
 
     // -------- Construcción de Sticker con Audio --------

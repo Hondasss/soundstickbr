@@ -259,12 +259,26 @@
     const summary = q('summary');
     const timeline = q('timeline');
     const actions = q('media-actions');
+    const wave = el('div', { className: 'tl-wave', 'aria-hidden': 'true' });
+    track.prepend(wave);
+    let waveLevels = null;
+
+    /** Dibuja la forma de onda del archivo completo detrás de la selección. */
+    function setWave(levels) {
+      const list = Array.isArray(levels) && levels.length ? levels : null;
+      if (list === waveLevels) return;
+      waveLevels = list;
+      track.classList.toggle('has-wave', Boolean(list));
+      wave.replaceChildren(
+        ...(list || []).map((v) => el('i', { style: `height:${Math.max(6, Math.min(100, Number(v) || 0))}%` }))
+      );
+      if (list) render(false);
+    }
 
     let total = 0;
     let start = 0;
     let len = DEFAULT_SECONDS;
     let media = null;
-    let stopAt = null;
     let raf = 0;
     let drag = null;
 
@@ -287,6 +301,12 @@
       if (total > 0) {
         sel.style.left = `${(start / total) * 100}%`;
         sel.style.width = `${(len / total) * 100}%`;
+        // Resaltar las barras de la forma de onda que caen dentro del tramo
+        const bars = wave.children;
+        for (let i = 0; i < bars.length; i++) {
+          const at = ((i + 0.5) / bars.length) * total;
+          bars[i].classList.toggle('in', at >= start && at <= start + len);
+        }
         summary.textContent = `${fmtSec(start)} → ${fmtSec(start + len)} · ${fmtSec(len)}`;
       } else {
         summary.textContent = t('trim.length', { len: fmtSec(len) });
@@ -305,16 +325,34 @@
       head.style.left = `${Math.min(100, (media.currentTime / total) * 100)}%`;
     }
 
-    function loop() {
-      updateHead();
-      if (media && stopAt !== null && media.currentTime >= stopAt) {
+    /**
+     * La reproducción nunca sale del tramo elegido: así se oye exactamente lo que tendrá el sticker.
+     * Al llegar al final se para y vuelve al inicio, listo para escucharlo otra vez.
+     */
+    function keepInsideWindow() {
+      if (!media || media.paused || !(total > 0)) return;
+      const now = media.currentTime;
+      if (now >= start + len - 0.02) {
         media.pause();
-        stopAt = null;
+        seek(start);
+      } else if (now < start - 0.25) {
+        seek(start); // la selección se ha movido por delante de la reproducción
       }
+    }
+
+    function loop() {
+      keepInsideWindow();
+      updateHead();
       if (media && !media.paused) raf = requestAnimationFrame(loop);
     }
 
     const onPlay = () => {
+      // Si se da al play fuera del tramo (o justo al final), empezar desde su inicio
+      if (total > 0) {
+        clamp();
+        const now = media.currentTime;
+        if (now < start - 0.05 || now >= start + len - 0.05) seek(start);
+      }
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(loop);
     };
@@ -323,29 +361,26 @@
       updateHead();
     };
     const onSeek = () => updateHead();
-    const onUserPlay = () => {
-      // Si el usuario reproduce a mano, no cortar al final del tramo
-      if (!root._playingSegment) stopAt = null;
-      root._playingSegment = false;
+    // `timeupdate` sigue llegando aunque la pestaña esté en segundo plano (requestAnimationFrame no)
+    const onTime = () => {
+      keepInsideWindow();
+      updateHead();
     };
 
     function setMedia(m) {
       if (media) {
         media.removeEventListener('play', onPlay);
-        media.removeEventListener('play', onUserPlay);
         media.removeEventListener('pause', onPause);
         media.removeEventListener('seeked', onSeek);
-        media.removeEventListener('timeupdate', onSeek);
+        media.removeEventListener('timeupdate', onTime);
       }
       media = m;
-      stopAt = null;
       actions.classList.toggle('hidden', !m);
       if (m) {
-        m.addEventListener('play', onUserPlay);
         m.addEventListener('play', onPlay);
         m.addEventListener('pause', onPause);
         m.addEventListener('seeked', onSeek);
-        m.addEventListener('timeupdate', onSeek);
+        m.addEventListener('timeupdate', onTime);
       }
       updateHead();
     }
@@ -452,8 +487,6 @@
       if (!media) return;
       clamp();
       seek(start);
-      stopAt = start + len;
-      root._playingSegment = true;
       media.play().catch((err) => toast(t('play.failed', { msg: err.message }), 'err'));
     });
 
@@ -461,6 +494,7 @@
     return {
       setMedia,
       setTotal,
+      setWave,
       refresh: () => render(),
       get value() {
         clamp();
@@ -521,6 +555,9 @@
     $('visualTrim').classList.toggle('hidden', !(state.visual.file && visualIsAnimated()));
     const audioReady = Boolean(state.audio.file && state.audio.probe?.hasAudio);
     $('audioTrim').classList.toggle('hidden', !audioReady);
+    // El sonido del video solo se usa (y por tanto solo se dibuja) en el modo «Video con sonido»
+    visualTrimmer.setWave(state.mode === 'video' ? state.visual.probe?.waveform : null);
+    audioTrimmer.setWave(state.audio.probe?.waveform);
     checkCompatibility();
   }
 
@@ -818,9 +855,19 @@
     if (e.target.closest?.('input, textarea')) return;
     const item = [...(e.clipboardData?.items || [])].find((it) => it.kind === 'file');
     const file = item?.getAsFile();
-    if (!file) return;
-    e.preventDefault();
-    routeFile(file);
+    if (file) {
+      e.preventDefault();
+      routeFile(file);
+      return;
+    }
+    // Un enlace de YouTube pegado en cualquier parte abre la herramienta con él
+    const text = e.clipboardData?.getData('text') || '';
+    if (YT_LINK.test(text.trim())) {
+      e.preventDefault();
+      $('ytTool').open = true;
+      $('ytUrl').value = text.trim();
+      $('ytUrl').focus();
+    }
   });
 
   // Arrastrar a cualquier parte de la ventana
@@ -947,6 +994,75 @@
     $('volumeOut').textContent = fmtPct(Math.round(Number($('volume').value) * 100));
   }
   $('volume').addEventListener('input', renderVolume);
+
+  // =========================================================================
+  // Herramienta: descargar de YouTube (MP4 / MP3)
+  // =========================================================================
+  const YT_LINK = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\/\S+$/i;
+  let ytSaveUrl = null;
+
+  function setYtProgress(pct, label) {
+    $('ytFill').style.transform = `scaleX(${Math.max(2, Math.min(100, pct)) / 100})`;
+    $('ytStage').textContent = label;
+  }
+
+  async function downloadYoutube(format) {
+    if (state.yt) return;
+    const url = $('ytUrl').value.trim();
+    hideNotice($('ytResult'));
+    if (!YT_LINK.test(url)) {
+      showNotice($('ytResult'), { type: 'error', text: t('yt.badUrl') });
+      $('ytUrl').focus();
+      return;
+    }
+    const button = format === 'mp3' ? $('btnYtMp3') : $('btnYtMp4');
+    state.yt = { id: randomId() };
+    setBusy(button, true, t('yt.starting'));
+    $('btnYtMp3').disabled = true;
+    $('btnYtMp4').disabled = true;
+    $('ytProgress').classList.remove('hidden');
+    setYtProgress(2, t('yt.starting'));
+    try {
+      const res = await fetch('/api/youtube/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, format, start: $('ytStart').value, end: $('ytEnd').value, progressId: state.yt.id })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 501) $('ytMissing').classList.remove('hidden');
+        throw new Error(data.error || t('http.error', { status: res.status }));
+      }
+      $('ytMissing').classList.add('hidden');
+      const blob = await res.blob();
+      const name = decodeURIComponent(res.headers.get('X-File-Name') || `youtube.${format}`);
+      const file = new File([blob], name, { type: format === 'mp3' ? 'audio/mpeg' : 'video/mp4' });
+
+      if (ytSaveUrl) URL.revokeObjectURL(ytSaveUrl);
+      ytSaveUrl = URL.createObjectURL(blob);
+      showNotice($('ytResult'), { type: 'ok', text: t('yt.done', { name }) });
+      $('ytResult').appendChild(
+        el('a', { className: 'btn btn-soft btn-sm', href: ytSaveUrl, download: name }, icon('download'), t('yt.save'))
+      );
+      routeFile(file); // MP4 → animación, MP3 → audio (y cambia de modo si hace falta)
+    } catch (err) {
+      showNotice($('ytResult'), { type: 'error', text: err.message });
+    } finally {
+      state.yt = null;
+      setBusy(button, false);
+      $('btnYtMp3').disabled = false;
+      $('btnYtMp4').disabled = false;
+      $('ytProgress').classList.add('hidden');
+    }
+  }
+
+  $('btnYtMp4').addEventListener('click', () => void downloadYoutube('mp4'));
+  $('btnYtMp3').addEventListener('click', () => void downloadYoutube('mp3'));
+  $('ytUrl').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    void downloadYoutube(state.mode === 'image-audio' ? 'mp3' : 'mp4');
+  });
 
   // =========================================================================
   // Crear sticker
@@ -1739,6 +1855,7 @@
     const status = await api('/api/status');
     state.ffmpegOk = Boolean(status.ffmpeg?.ok);
     $('ffmpegBanner').classList.toggle('hidden', state.ffmpegOk);
+    $('ytMissing').classList.toggle('hidden', status.ytdlp?.ok !== false);
     if (status.version) {
       $('appVersion').textContent = `v${status.version}`;
       $('aboutVersion').textContent = `v${status.version}`;
@@ -1809,6 +1926,10 @@
     });
     on('progress', (p) => {
       if (state.build && p.id === state.build.id) setProgress(p.pct, stageLabel(p));
+      if (state.yt && p.id === state.yt.id) {
+        // yt-dlp baja video y audio por separado: al 100 % todavía queda unirlos o convertirlos
+        setYtProgress(p.pct, p.pct >= 100 ? t('yt.converting') : t('yt.downloading', { pct: Math.round(p.pct) }));
+      }
     });
   }
 

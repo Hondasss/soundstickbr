@@ -248,6 +248,7 @@ soundstick/
 │   ├── i18n.js               # Server message language (English/Spanish)
 │   ├── media/
 │   │   ├── ffmpeg.js         # Safe calls (execFile/spawn) to ffmpeg and ffprobe
+│   │   ├── youtube.js        # Optional YouTube download (yt-dlp) and local trimming
 │   │   ├── webp.js           # RIFF/WebP, EXIF 0x5741 and still image → animated WebP
 │   │   ├── audio.js          # 48 kHz PCM → Ogg/Opus, bitrate control and waveform
 │   │   ├── sticker.js        # 512×512 (framing, sync, KB budget)

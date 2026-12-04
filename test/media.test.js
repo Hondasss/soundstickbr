@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { runFfmpeg, probeMedia } from '../src/media/ffmpeg.js';
 import { parseWebp } from '../src/media/webp.js';
 import { buildSoundSticker } from '../src/media/builder.js';
+import { normalizeYoutubeUrl, parseTimestamp } from '../src/media/youtube.js';
 
 test('media pipeline: video with audio -> animated 512x512 WebP + Opus 48kHz + EXIF sound-sha256', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soundstick-media-'));
@@ -180,4 +181,26 @@ test('media pipeline: animated GIF + separate audio (loop) & >6s video triggers 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('youtube: only accepts http(s) YouTube links', () => {
+  assert.equal(normalizeYoutubeUrl('https://www.youtube.com/watch?v=abc123'), 'https://www.youtube.com/watch?v=abc123');
+  assert.equal(normalizeYoutubeUrl(' https://youtu.be/abc123 '), 'https://youtu.be/abc123');
+  assert.ok(normalizeYoutubeUrl('https://music.youtube.com/watch?v=abc123'));
+  assert.equal(normalizeYoutubeUrl('https://evil.com/?u=youtube.com'), null);
+  assert.equal(normalizeYoutubeUrl('https://youtube.com.evil.com/watch?v=x'), null);
+  assert.equal(normalizeYoutubeUrl('file:///C:/secret.txt'), null);
+  assert.equal(normalizeYoutubeUrl('--exec calc'), null);
+  assert.equal(normalizeYoutubeUrl('https://user:pass@youtube.com/watch?v=x'), null);
+});
+
+test('youtube: parses optional timestamps', () => {
+  assert.equal(parseTimestamp(''), null);
+  assert.equal(parseTimestamp('83'), 83);
+  assert.equal(parseTimestamp('1:23'), 83);
+  assert.equal(parseTimestamp('1:02:03'), 3723);
+  assert.equal(parseTimestamp('12.5'), 12.5);
+  assert.ok(Number.isNaN(parseTimestamp('1:2:3:4')));
+  assert.ok(Number.isNaN(parseTimestamp('abc')));
+  assert.ok(Number.isNaN(parseTimestamp('-5')));
 });
