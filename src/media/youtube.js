@@ -30,8 +30,16 @@ export async function checkYtDlp() {
   }
 }
 
-/** Devuelve la URL normalizada si es un enlace de YouTube por http(s); si no, null. */
-export function normalizeYoutubeUrl(raw) {
+// TikTok: enlaces normales y cortos (vm./vt. redirigen al video; yt-dlp los resuelve)
+const TIKTOK_HOSTS = new Set([
+  'tiktok.com',
+  'www.tiktok.com',
+  'm.tiktok.com',
+  'vm.tiktok.com',
+  'vt.tiktok.com'
+]);
+
+function normalizeUrlForHosts(raw, hosts) {
   let url;
   try {
     url = new URL(String(raw || '').trim());
@@ -40,8 +48,18 @@ export function normalizeYoutubeUrl(raw) {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   if (url.username || url.password) return null;
-  if (!YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) return null;
+  if (!hosts.has(url.hostname.toLowerCase())) return null;
   return url.toString();
+}
+
+/** Devuelve la URL normalizada si es un enlace de YouTube por http(s); si no, null. */
+export function normalizeYoutubeUrl(raw) {
+  return normalizeUrlForHosts(raw, YOUTUBE_HOSTS);
+}
+
+/** Devuelve la URL normalizada si es un enlace de TikTok por http(s); si no, null. */
+export function normalizeTiktokUrl(raw) {
+  return normalizeUrlForHosts(raw, TIKTOK_HOSTS);
 }
 
 /** Acepta «83», «83.5», «1:23» o «1:02:03». Vacío → null. Inválido → NaN. */
@@ -78,12 +96,12 @@ async function trimLocally(inputPath, format, start, end) {
 }
 
 /** Traduce los fallos típicos de yt-dlp a algo que el usuario pueda resolver. */
-function explainFailure(stderr) {
+function explainFailure(stderr, site = 'YouTube') {
   const lastError = stderr.split(/\r?\n/).reverse().find((l) => l.startsWith('ERROR:')) || stderr.trim().split(/\r?\n/).pop() || '';
   if (/403|Forbidden|Sign in to confirm|nsig|PO Token|Requested format is not available/i.test(stderr)) {
     return tr(
-      'YouTube rechazó la descarga. Casi siempre se arregla actualizando yt-dlp: winget upgrade yt-dlp.yt-dlp (Windows), brew upgrade yt-dlp (macOS) o pipx upgrade yt-dlp (Linux).',
-      'YouTube refused the download. Updating yt-dlp almost always fixes it: winget upgrade yt-dlp.yt-dlp (Windows), brew upgrade yt-dlp (macOS) or pipx upgrade yt-dlp (Linux).'
+      `${site} rechazó la descarga. Casi siempre se arregla actualizando yt-dlp: winget upgrade yt-dlp.yt-dlp (Windows), brew upgrade yt-dlp (macOS) o pipx upgrade yt-dlp (Linux).`,
+      `${site} refused the download. Updating yt-dlp almost always fixes it: winget upgrade yt-dlp.yt-dlp (Windows), brew upgrade yt-dlp (macOS) or pipx upgrade yt-dlp (Linux).`
     );
   }
   if (/Private video|Video unavailable|age|members-only/i.test(lastError)) {
@@ -93,16 +111,16 @@ function explainFailure(stderr) {
 }
 
 /**
- * Descarga un video de YouTube como MP3 o MP4 dentro de `outDir`.
+ * Descarga un video de YouTube (o TikTok, con `site`) como MP3 o MP4 dentro de `outDir`.
  * `start`/`end` (segundos, opcionales) recortan el resultado a ese tramo.
  */
-export async function downloadFromYoutube({ url, format, start = null, end = null, outDir, onProgress, timeoutMs = DEFAULT_TIMEOUT_MS }) {
-  const result = await runYtDlp({ url, format, outDir, onProgress, timeoutMs });
+export async function downloadFromYoutube({ url, format, start = null, end = null, outDir, onProgress, timeoutMs = DEFAULT_TIMEOUT_MS, site = 'YouTube' }) {
+  const result = await runYtDlp({ url, format, outDir, onProgress, timeoutMs, site });
   if (start === null && end === null) return result;
   return { ...result, filePath: await trimLocally(result.filePath, format, start, end) };
 }
 
-function runYtDlp({ url, format, outDir, onProgress, timeoutMs }) {
+function runYtDlp({ url, format, outDir, onProgress, timeoutMs, site }) {
   const args = [
     '--no-config', // nunca leer configuraciones del usuario (podrían ejecutar comandos)
     '--no-playlist',
@@ -127,7 +145,7 @@ function runYtDlp({ url, format, outDir, onProgress, timeoutMs }) {
     };
     const timer = setTimeout(() => {
       proc.kill('SIGKILL');
-      finish(reject, new Error(tr('La descarga de YouTube tardó demasiado.', 'The YouTube download took too long.')));
+      finish(reject, new Error(tr(`La descarga de ${site} tardó demasiado.`, `The ${site} download took too long.`)));
     }, timeoutMs);
 
     let buffered = '';
@@ -153,7 +171,7 @@ function runYtDlp({ url, format, outDir, onProgress, timeoutMs }) {
     });
     proc.on('close', (code) => {
       if (code !== 0) {
-        finish(reject, new Error(explainFailure(stderr)));
+        finish(reject, new Error(explainFailure(stderr, site)));
         return;
       }
       const wanted = format === 'mp3' ? /\.mp3$/i : /\.mp4$/i;

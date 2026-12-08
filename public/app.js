@@ -1014,6 +1014,14 @@
   // Pegar con Ctrl+V
   window.addEventListener('paste', (e) => {
     if (e.target.closest?.('input, textarea')) return;
+    // GIF copiado en Teams (o Giphy/Tenor): llega como <img> con el enlace. Va primero porque
+    // a veces viene acompañado de una imagen fija, y queremos el GIF animado.
+    const gifUrl = extractGifUrl(e.clipboardData?.getData('text/html') || '', e.clipboardData?.getData('text') || '');
+    if (gifUrl) {
+      e.preventDefault();
+      void loadGifFromUrl(gifUrl);
+      return;
+    }
     const item = [...(e.clipboardData?.items || [])].find((it) => it.kind === 'file');
     const file = item?.getAsFile();
     if (file) {
@@ -1021,15 +1029,119 @@
       routeFile(file);
       return;
     }
-    // Un enlace de YouTube pegado en cualquier parte abre la herramienta con él
-    const text = e.clipboardData?.getData('text') || '';
-    if (YT_LINK.test(text.trim())) {
-      e.preventDefault();
-      $('ytTool').open = true;
-      $('ytUrl').value = text.trim();
-      $('ytUrl').focus();
-    }
+    // Un enlace de YouTube o TikTok pegado en cualquier parte abre su herramienta con él
+    if (openDownloaderWith(e.clipboardData?.getData('text') || '')) e.preventDefault();
   });
+
+  // Mismos servicios que acepta el servidor (src/media/gif.js)
+  const GIF_HOST = /^(media\d*\.giphy\.com|i\.giphy\.com|media\d*\.tenor\.com|c\.tenor\.com)$/i;
+
+  function asGifUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      return u.protocol === 'https:' && GIF_HOST.test(u.hostname) ? u.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Busca un GIF de Giphy/Tenor en lo copiado. Teams a veces lo deja como HTML de verdad y
+   * a veces como texto con la etiqueta <img src="…"> dentro, así que se miran las dos cosas.
+   */
+  function extractGifUrl(html, text) {
+    for (const source of [html, text]) {
+      if (!source || !source.includes('<')) continue;
+      const doc = new DOMParser().parseFromString(source, 'text/html');
+      for (const img of doc.querySelectorAll('img[src]')) {
+        const url = asGifUrl(img.getAttribute('src'));
+        if (url) return url;
+      }
+    }
+    // Cualquier enlace https suelto en el texto (p. ej. copiado de la barra de direcciones)
+    for (const source of [text, html]) {
+      for (const match of String(source || '').matchAll(/https:\/\/[^\s"'<>]+/g)) {
+        const url = asGifUrl(match[0].replace(/&amp;/g, '&'));
+        if (url) return url;
+      }
+    }
+    return null;
+  }
+
+  async function loadGifFromUrl(url) {
+    toast(t('paste.gifLoading'));
+    try {
+      const res = await fetch('/api/gif/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || t('http.error', { status: res.status }));
+      }
+      const blob = await res.blob();
+      const name = decodeURIComponent(res.headers.get('X-File-Name') || 'gif.gif');
+      routeFile(new File([blob], name, { type: blob.type || 'image/gif' }));
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  /** Si el texto es un enlace de YouTube o TikTok, abre esa herramienta con él. */
+  function openDownloaderWith(rawText) {
+    const text = String(rawText || '').trim();
+    const dl = Object.values(DOWNLOADERS).find((d) => d.link.test(text));
+    if (!dl) return false;
+    $(`${dl.prefix}Tool`).open = true;
+    $(`${dl.prefix}Url`).value = text;
+    $(`${dl.prefix}Url`).focus();
+    return true;
+  }
+
+  // Botón «Pegar»: lee el portapapeles con la API del navegador (imagen, video, audio o enlace)
+  const PASTE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav' };
+
+  async function pasteFromClipboard() {
+    if (!navigator.clipboard?.read) {
+      toast(t('paste.unsupported'), 'err');
+      return;
+    }
+    let items;
+    try {
+      items = await navigator.clipboard.read();
+    } catch {
+      toast(t('paste.denied'), 'err');
+      return;
+    }
+    let html = '';
+    let plain = '';
+    for (const item of items) {
+      if (item.types.includes('text/html')) html ||= await (await item.getType('text/html')).text();
+      if (item.types.includes('text/plain')) plain ||= await (await item.getType('text/plain')).text();
+    }
+    const gifUrl = extractGifUrl(html, plain);
+    if (gifUrl) {
+      void loadGifFromUrl(gifUrl);
+      return;
+    }
+    for (const item of items) {
+      const type = item.types.find((ty) => /^(image|video|audio)\//.test(ty));
+      if (!type) continue;
+      const blob = await item.getType(type);
+      const ext = PASTE_EXT[type] || type.split('/')[1].replace(/[^a-z0-9]/gi, '') || 'bin';
+      routeFile(new File([blob], `${t('paste.fileName')}.${ext}`, { type }));
+      return;
+    }
+    for (const item of items) {
+      if (!item.types.includes('text/plain')) continue;
+      const text = await (await item.getType('text/plain')).text();
+      if (openDownloaderWith(text)) return;
+    }
+    toast(t('paste.empty'), 'err');
+  }
+
+  $('btnPasteVisual').addEventListener('click', () => void pasteFromClipboard());
 
   // Arrastrar a cualquier parte de la ventana
   let dragDepth = 0;
@@ -1157,73 +1269,88 @@
   $('volume').addEventListener('input', renderVolume);
 
   // =========================================================================
-  // Herramienta: descargar de YouTube (MP4 / MP3)
+  // Herramientas: descargar de YouTube o TikTok (MP4 / MP3) — mismo flujo para ambas
   // =========================================================================
   const YT_LINK = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\/\S+$/i;
-  let ytSaveUrl = null;
+  const TT_LINK = /^https?:\/\/(www\.|m\.|vm\.|vt\.)?tiktok\.com\/\S+$/i;
 
-  function setYtProgress(pct, label) {
-    $('ytFill').style.transform = `scaleX(${Math.max(2, Math.min(100, pct)) / 100})`;
-    $('ytStage').textContent = label;
+  // prefix: prefijo de ids del HTML (ytUrl, ttUrl…); keys: prefijo de textos i18n
+  const DOWNLOADERS = {
+    yt: { prefix: 'yt', btn: 'Yt', keys: 'yt', link: YT_LINK, endpoint: '/api/youtube/download', fallbackName: 'youtube', saveUrl: null },
+    tt: { prefix: 'tt', btn: 'Tt', keys: 'tt', link: TT_LINK, endpoint: '/api/tiktok/download', fallbackName: 'tiktok', saveUrl: null }
+  };
+
+  function setDlProgress(dl, pct, label) {
+    $(`${dl.prefix}Fill`).style.transform = `scaleX(${Math.max(2, Math.min(100, pct)) / 100})`;
+    $(`${dl.prefix}Stage`).textContent = label;
   }
 
-  async function downloadYoutube(format) {
+  function setDownloadButtonsDisabled(disabled) {
+    for (const d of Object.values(DOWNLOADERS)) {
+      $(`btn${d.btn}Mp3`).disabled = disabled;
+      $(`btn${d.btn}Mp4`).disabled = disabled;
+    }
+  }
+
+  async function downloadVideo(dl, format) {
+    // El servidor solo hace una descarga a la vez, así que bloqueamos las dos herramientas
     if (state.yt) return;
-    const url = $('ytUrl').value.trim();
-    hideNotice($('ytResult'));
-    if (!YT_LINK.test(url)) {
-      showNotice($('ytResult'), { type: 'error', text: t('yt.badUrl') });
-      $('ytUrl').focus();
+    const p = dl.prefix;
+    const url = $(`${p}Url`).value.trim();
+    hideNotice($(`${p}Result`));
+    if (!dl.link.test(url)) {
+      showNotice($(`${p}Result`), { type: 'error', text: t(`${dl.keys}.badUrl`) });
+      $(`${p}Url`).focus();
       return;
     }
-    const button = format === 'mp3' ? $('btnYtMp3') : $('btnYtMp4');
-    state.yt = { id: randomId() };
+    const button = format === 'mp3' ? $(`btn${dl.btn}Mp3`) : $(`btn${dl.btn}Mp4`);
+    state.yt = { id: randomId(), dl };
     setBusy(button, true, t('yt.starting'));
-    $('btnYtMp3').disabled = true;
-    $('btnYtMp4').disabled = true;
-    $('ytProgress').classList.remove('hidden');
-    setYtProgress(2, t('yt.starting'));
+    setDownloadButtonsDisabled(true);
+    $(`${p}Progress`).classList.remove('hidden');
+    setDlProgress(dl, 2, t('yt.starting'));
     try {
-      const res = await fetch('/api/youtube/download', {
+      const res = await fetch(dl.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, format, start: $('ytStart').value, end: $('ytEnd').value, progressId: state.yt.id })
+        body: JSON.stringify({ url, format, start: $(`${p}Start`).value, end: $(`${p}End`).value, progressId: state.yt.id })
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        if (res.status === 501) $('ytMissing').classList.remove('hidden');
+        if (res.status === 501) $(`${p}Missing`).classList.remove('hidden');
         throw new Error(data.error || t('http.error', { status: res.status }));
       }
-      $('ytMissing').classList.add('hidden');
+      $(`${p}Missing`).classList.add('hidden');
       const blob = await res.blob();
-      const name = decodeURIComponent(res.headers.get('X-File-Name') || `youtube.${format}`);
+      const name = decodeURIComponent(res.headers.get('X-File-Name') || `${dl.fallbackName}.${format}`);
       const file = new File([blob], name, { type: format === 'mp3' ? 'audio/mpeg' : 'video/mp4' });
 
-      if (ytSaveUrl) URL.revokeObjectURL(ytSaveUrl);
-      ytSaveUrl = URL.createObjectURL(blob);
-      showNotice($('ytResult'), { type: 'ok', text: t('yt.done', { name }) });
-      $('ytResult').appendChild(
-        el('a', { className: 'btn btn-soft btn-sm', href: ytSaveUrl, download: name }, icon('download'), t('yt.save'))
+      if (dl.saveUrl) URL.revokeObjectURL(dl.saveUrl);
+      dl.saveUrl = URL.createObjectURL(blob);
+      showNotice($(`${p}Result`), { type: 'ok', text: t('yt.done', { name }) });
+      $(`${p}Result`).appendChild(
+        el('a', { className: 'btn btn-soft btn-sm', href: dl.saveUrl, download: name }, icon('download'), t('yt.save'))
       );
       routeFile(file); // MP4 → animación, MP3 → audio (y cambia de modo si hace falta)
     } catch (err) {
-      showNotice($('ytResult'), { type: 'error', text: err.message });
+      showNotice($(`${p}Result`), { type: 'error', text: err.message });
     } finally {
       state.yt = null;
       setBusy(button, false);
-      $('btnYtMp3').disabled = false;
-      $('btnYtMp4').disabled = false;
-      $('ytProgress').classList.add('hidden');
+      setDownloadButtonsDisabled(false);
+      $(`${p}Progress`).classList.add('hidden');
     }
   }
 
-  $('btnYtMp4').addEventListener('click', () => void downloadYoutube('mp4'));
-  $('btnYtMp3').addEventListener('click', () => void downloadYoutube('mp3'));
-  $('ytUrl').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    void downloadYoutube(state.mode === 'image-audio' ? 'mp3' : 'mp4');
-  });
+  for (const dl of Object.values(DOWNLOADERS)) {
+    $(`btn${dl.btn}Mp4`).addEventListener('click', () => void downloadVideo(dl, 'mp4'));
+    $(`btn${dl.btn}Mp3`).addEventListener('click', () => void downloadVideo(dl, 'mp3'));
+    $(`${dl.prefix}Url`).addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      void downloadVideo(dl, state.mode === 'image-audio' ? 'mp3' : 'mp4');
+    });
+  }
 
   // =========================================================================
   // Crear sticker
@@ -2017,6 +2144,7 @@
     state.ffmpegOk = Boolean(status.ffmpeg?.ok);
     $('ffmpegBanner').classList.toggle('hidden', state.ffmpegOk);
     $('ytMissing').classList.toggle('hidden', status.ytdlp?.ok !== false);
+    $('ttMissing').classList.toggle('hidden', status.ytdlp?.ok !== false);
     if (status.version) {
       $('appVersion').textContent = `v${status.version}`;
       $('aboutVersion').textContent = `v${status.version}`;
@@ -2089,7 +2217,7 @@
       if (state.build && p.id === state.build.id) setProgress(p.pct, stageLabel(p));
       if (state.yt && p.id === state.yt.id) {
         // yt-dlp baja video y audio por separado: al 100 % todavía queda unirlos o convertirlos
-        setYtProgress(p.pct, p.pct >= 100 ? t('yt.converting') : t('yt.downloading', { pct: Math.round(p.pct) }));
+        setDlProgress(state.yt.dl, p.pct, p.pct >= 100 ? t('yt.converting') : t('yt.downloading', { pct: Math.round(p.pct) }));
       }
     });
   }

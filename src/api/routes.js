@@ -14,8 +14,25 @@ import {
 import { checkFfmpeg, probeMedia } from '../media/ffmpeg.js';
 import { buildSoundSticker } from '../media/builder.js';
 import { computeWaveform } from '../media/audio.js';
-import { checkYtDlp, downloadFromYoutube, normalizeYoutubeUrl, parseTimestamp } from '../media/youtube.js';
+import { checkYtDlp, downloadFromYoutube, normalizeTiktokUrl, normalizeYoutubeUrl, parseTimestamp } from '../media/youtube.js';
+
+// Sitios de los que se puede sacar un video con yt-dlp (misma herramienta, mismo flujo)
+const VIDEO_SOURCES = Object.freeze({
+  '/api/youtube/download': {
+    site: 'YouTube',
+    prefix: 'yt',
+    normalize: normalizeYoutubeUrl,
+    badUrl: ['Eso no parece un enlace de YouTube.', 'That doesn’t look like a YouTube link.']
+  },
+  '/api/tiktok/download': {
+    site: 'TikTok',
+    prefix: 'tt',
+    normalize: normalizeTiktokUrl,
+    badUrl: ['Eso no parece un enlace de TikTok.', 'That doesn’t look like a TikTok link.']
+  }
+});
 import { tr } from '../i18n.js';
+import { fetchGif } from '../media/gif.js';
 
 const MIME = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -448,11 +465,26 @@ export function createRequestHandler({ whatsapp, library }) {
       }
     }
 
-    // -------- Descarga desde YouTube (MP3 / MP4) --------
-    if (method === 'POST' && pathname === '/api/youtube/download') {
+    // -------- GIF pegado desde Teams/Giphy/Tenor (solo esos servicios) --------
+    if (method === 'POST' && pathname === '/api/gif/fetch') {
       const body = await readJsonBody(req);
-      const url = normalizeYoutubeUrl(body.url);
-      if (!url) throw httpError(400, tr('Eso no parece un enlace de YouTube.', 'That doesn’t look like a YouTube link.'));
+      const gif = await fetchGif(body.url);
+      res.writeHead(200, {
+        'Content-Type': gif.type,
+        'Content-Length': gif.buffer.length,
+        'Cache-Control': 'no-store',
+        'X-File-Name': encodeURIComponent(gif.fileName)
+      });
+      res.end(gif.buffer);
+      return;
+    }
+
+    // -------- Descarga desde YouTube o TikTok (MP3 / MP4) --------
+    const videoSource = method === 'POST' && Object.hasOwn(VIDEO_SOURCES, pathname) ? VIDEO_SOURCES[pathname] : undefined;
+    if (videoSource) {
+      const body = await readJsonBody(req);
+      const url = videoSource.normalize(body.url);
+      if (!url) throw httpError(400, tr(...videoSource.badUrl));
       const format = body.format === 'mp3' ? 'mp3' : 'mp4';
       const start = parseTimestamp(body.start);
       const end = parseTimestamp(body.end);
@@ -466,7 +498,7 @@ export function createRequestHandler({ whatsapp, library }) {
 
       youtubeBusy = true;
       ensureDataDirs();
-      const outDir = path.join(TMP_DIR, `yt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
+      const outDir = path.join(TMP_DIR, `${videoSource.prefix}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`);
       fs.mkdirSync(outDir, { recursive: true });
       const cleanup = () => fs.rmSync(outDir, { recursive: true, force: true });
       const progressId = typeof body.progressId === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(body.progressId) ? body.progressId : null;
@@ -477,6 +509,7 @@ export function createRequestHandler({ whatsapp, library }) {
           start,
           end,
           outDir,
+          site: videoSource.site,
           onProgress: progressId ? (pct) => broadcast('progress', { id: progressId, stage: 'download', pct }) : null
         });
         const stat = fs.statSync(result.filePath);

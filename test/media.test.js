@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 import { runFfmpeg, probeMedia } from '../src/media/ffmpeg.js';
 import { parseWebp } from '../src/media/webp.js';
 import { buildSoundSticker } from '../src/media/builder.js';
-import { normalizeYoutubeUrl, parseTimestamp } from '../src/media/youtube.js';
+import { normalizeTiktokUrl, normalizeYoutubeUrl, parseTimestamp } from '../src/media/youtube.js';
+import { normalizeGifUrl } from '../src/media/gif.js';
 
 test('media pipeline: video with audio -> animated 512x512 WebP + Opus 48kHz + EXIF sound-sha256', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soundstick-media-'));
@@ -192,6 +193,31 @@ test('youtube: only accepts http(s) YouTube links', () => {
   assert.equal(normalizeYoutubeUrl('file:///C:/secret.txt'), null);
   assert.equal(normalizeYoutubeUrl('--exec calc'), null);
   assert.equal(normalizeYoutubeUrl('https://user:pass@youtube.com/watch?v=x'), null);
+});
+
+test('tiktok: only accepts http(s) TikTok links', () => {
+  assert.equal(normalizeTiktokUrl('https://www.tiktok.com/@user/video/7300000000000000000'), 'https://www.tiktok.com/@user/video/7300000000000000000');
+  assert.ok(normalizeTiktokUrl(' https://vm.tiktok.com/ZMabc123/ '));
+  assert.ok(normalizeTiktokUrl('https://vt.tiktok.com/ZSabc123/'));
+  assert.ok(normalizeTiktokUrl('https://m.tiktok.com/v/7300000000000000000.html'));
+  assert.equal(normalizeTiktokUrl('https://www.youtube.com/watch?v=abc123'), null);
+  assert.equal(normalizeTiktokUrl('https://evil.com/?u=tiktok.com'), null);
+  assert.equal(normalizeTiktokUrl('https://tiktok.com.evil.com/@u/video/1'), null);
+  assert.equal(normalizeTiktokUrl('file:///etc/passwd'), null);
+  assert.equal(normalizeTiktokUrl('--exec calc'), null);
+  assert.equal(normalizeTiktokUrl('https://user:pass@www.tiktok.com/@u/video/1'), null);
+});
+
+test('gif: only accepts https Giphy/Tenor links (pasted from Teams)', () => {
+  assert.ok(normalizeGifUrl('https://media3.giphy.com/media/v1.Y2lk/hSKmTGxFrdP6Hfh5ff/giphy.gif'));
+  assert.ok(normalizeGifUrl('https://i.giphy.com/hSKmTGxFrdP6Hfh5ff.gif'));
+  assert.ok(normalizeGifUrl('https://media.tenor.com/abc/cat.gif'));
+  assert.equal(normalizeGifUrl('http://media3.giphy.com/media/x/giphy.gif'), null);
+  assert.equal(normalizeGifUrl('https://giphy.com.evil.com/x.gif'), null);
+  assert.equal(normalizeGifUrl('https://evil.com/?u=media.giphy.com'), null);
+  assert.equal(normalizeGifUrl('https://127.0.0.1/x.gif'), null);
+  assert.equal(normalizeGifUrl('https://media.giphy.com:8443/x.gif'), null);
+  assert.equal(normalizeGifUrl('file:///etc/passwd'), null);
 });
 
 test('youtube: parses optional timestamps', () => {

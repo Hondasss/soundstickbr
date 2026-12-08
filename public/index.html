@@ -57,6 +57,7 @@
     <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h15M4 15h15M10 3L8 21M16 3l-2 18"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 4a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></symbol>
   </svg>
@@ -152,6 +153,46 @@
         </div>
       </details>
 
+      <!-- Herramienta: descargar de TikTok como MP4 o MP3 (mismo flujo que YouTube) -->
+      <details class="yt-tool" id="ttTool">
+        <summary>
+          <svg class="icon"><use href="#i-download"/></svg>
+          <span data-i18n="tt.title">Get it from TikTok</span>
+          <small data-i18n="yt.formats">MP4 or MP3</small>
+        </summary>
+        <div class="yt-body">
+          <p class="hint" data-i18n="tt.sub">Download a video as MP4, or just its sound as MP3.</p>
+          <div id="ttMissing" class="notice notice-warn hidden" role="status">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <div class="notice-body">
+              <span data-i18n-html="yt.missing.html"><strong>yt-dlp</strong> is needed.</span>
+              <code>winget install -e --id yt-dlp.yt-dlp</code> (Windows) ·
+              <code>brew install yt-dlp</code> (macOS) ·
+              <code>pipx install yt-dlp</code> (Linux)
+            </div>
+          </div>
+          <div class="search-box">
+            <svg class="icon"><use href="#i-link"/></svg>
+            <input id="ttUrl" type="url" inputmode="url" spellcheck="false" autocomplete="off" data-i18n-attr="placeholder:tt.urlPh" />
+          </div>
+          <div class="yt-row">
+            <label class="num-field"><span data-i18n="yt.from">From</span><input id="ttStart" type="text" inputmode="decimal" placeholder="0:00" autocomplete="off" /></label>
+            <label class="num-field"><span data-i18n="yt.to">To</span><input id="ttEnd" type="text" inputmode="decimal" placeholder="0:30" autocomplete="off" /></label>
+            <span class="hint" data-i18n="yt.timeHint">optional</span>
+            <div class="btn-row">
+              <button type="button" class="btn btn-soft btn-sm" id="btnTtMp4"><svg class="icon"><use href="#i-film"/></svg> <span data-i18n="yt.mp4">MP4 video</span></button>
+              <button type="button" class="btn btn-soft btn-sm" id="btnTtMp3"><svg class="icon"><use href="#i-music"/></svg> <span data-i18n="yt.mp3">MP3 audio</span></button>
+            </div>
+          </div>
+          <div id="ttProgress" class="progress hidden" aria-live="polite">
+            <div class="progress-track"><div class="progress-fill" id="ttFill"></div></div>
+            <div class="progress-meta"><span id="ttStage"></span></div>
+          </div>
+          <div id="ttResult" class="notice notice-ok hidden" role="status"></div>
+          <p class="hint note"><svg class="icon"><use href="#i-info"/></svg><span data-i18n="tt.legal">Only download videos you have the right to use.</span></p>
+        </div>
+      </details>
+
       <form id="buildForm" class="creator-form" novalidate>
         <!-- Archivo visual -->
         <div class="block">
@@ -166,6 +207,9 @@
               <svg class="icon dz-icon"><use href="#i-upload"/></svg>
               <strong class="dz-title" data-i18n="drop.title">Drop a file here</strong>
               <span class="hint" data-i18n-html="drop.or.html">or choose one</span>
+              <div class="dz-actions">
+                <button type="button" class="btn btn-soft btn-sm" id="btnPasteVisual"><svg class="icon"><use href="#i-clipboard"/></svg> <span data-i18n="drop.paste">Paste</span></button>
+              </div>
             </div>
 
             <div class="dz-loaded hidden" id="visualLoaded">
